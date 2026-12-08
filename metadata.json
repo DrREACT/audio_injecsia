@@ -1,0 +1,6 @@
+{
+  "name": "AuraVis Studio",
+  "description": "Audio player, multi-engine music visualizer (.milk, GLSL, Classic Spectrum/VU, 3D, JS), live preset editor, and audio-to-video exporter.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

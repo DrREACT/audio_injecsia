@@ -1,0 +1,288 @@
+import {
+  isMilkIniText,
+  parseMilkPresetSource,
+  serializeMilkToIni,
+} from '../engines/MilkDropEngine';
+import type {
+  ClassicPresetConfig,
+  EngineId,
+  PresetSourceFormat,
+  SpatialPresetConfig,
+  VisualizerPreset,
+} from '../types/visualizer';
+
+export interface ParsedImportedPreset {
+  preset: VisualizerPreset;
+  warning?: string;
+}
+
+export function isLikelyBinaryBuffer(buf: ArrayBuffer): boolean {
+  const bytes = new Uint8Array(buf.slice(0, 512));
+  if (bytes.length === 0) return false;
+  // PE/ELF/Mach-O/Null-byte executable or compiled binary heuristic
+  if (bytes[0] === 0x4d && bytes[1] === 0x5a) return true; // MZ (.dll/.exe)
+  if (bytes[0] === 0x7f && bytes[1] === 0x45 && bytes[2] === 0x4c && bytes[3] === 0x46) return true; // ELF (.so)
+  let suspicious = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i];
+    if (b === 0) return true;
+    if (b < 9 || (b > 13 && b < 32)) suspicious++;
+  }
+  return suspicious / bytes.length > 0.15;
+}
+
+function parseClassicIniFallback(raw: string, baseName: string): ClassicPresetConfig | null {
+  // Parses generic .vis / .ini key=value settings from Winamp/AIMP/jetAudio text configs
+  const map: Record<string, string> = {};
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith(';') || trimmed.startsWith('#') || trimmed.startsWith('[')) {
+      continue;
+    }
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx > 0) {
+      const k = trimmed.slice(0, eqIdx).trim().toLowerCase();
+      const v = trimmed.slice(eqIdx + 1).trim();
+      map[k] = v;
+    }
+  }
+  if (Object.keys(map).length === 0) return null;
+
+  const modeHint = (map.mode || map.type || map.style || '').toLowerCase();
+  let mode: ClassicPresetConfig['mode'] = 'winamp-bars';
+  if (modeHint.includes('vu') || modeHint.includes('aimp')) mode = 'aimp-vu-mirror';
+  else if (modeHint.includes('jet') || modeHint.includes('ribbon')) mode = 'jetaudio-ribbon';
+  else if (modeHint.includes('rad') || modeHint.includes('poweramp')) mode = 'poweramp-radial';
+  else if (modeHint.includes('osc') || modeHint.includes('scope')) mode = 'oscilloscope-xy';
+
+  return {
+    engine: 'classic',
+    name: baseName,
+    mode,
+    barCount: Math.max(12, Math.min(128, Number(map.bars || map.barcount || 48) || 48)),
+    sensitivity: Math.max(0.4, Math.min(3, Number(map.sensitivity || map.gain || 1.2) || 1.2)),
+    smoothing: Math.max(0.1, Math.min(0.92, Number(map.smoothing || 0.72) || 0.72)),
+    peakFalloff: Math.max(0.2, Math.min(4, Number(map.falloff || 1.3) || 1.3)),
+    mirror: map.mirror === '1' || map.mirror === 'true',
+    glow: Number(map.glow || 12) || 12,
+    primaryColor: map.primarycolor || map.color1 || '#f0883e',
+    secondaryColor: map.secondarycolor || map.color2 || '#38bdf8',
+    accentColor: map.accentcolor || map.peakcolor || '#f43f5e',
+    backgroundColor: map.backgroundcolor || map.bg || '#090c12',
+    lineWidth: Number(map.linewidth || 2.5) || 2.5,
+    rotationSpeed: Number(map.rotationspeed || 0.35) || 0.35,
+  };
+}
+
+export function detectAndParsePresetFile(
+  filename: string,
+  textContent: string
+): ParsedImportedPreset {
+  const lower = filename.toLowerCase();
+  const baseName = filename.replace(/\.[^.]+$/, '') || 'İmport Olunmuş Preset';
+  const trimmed = textContent.trim();
+
+  if (!trimmed) {
+    throw new Error('Yüklənmiş fayl boşdur.');
+  }
+
+  // 1. Explicit GLSL / Shader files
+  if (
+    lower.endsWith('.glsl') ||
+    lower.endsWith('.frag') ||
+    lower.endsWith('.fs') ||
+    lower.endsWith('.shader') ||
+    /void\s+mainImage\s*\(|gl_FragColor|uniform\s+vec3\s+iResolution/.test(trimmed)
+  ) {
+    return {
+      preset: {
+        id: `custom-${Date.now()}`,
+        name: baseName,
+        engine: 'glsl',
+        format: 'glsl',
+        originTag: 'GLSL Shader Import',
+        description: `${filename} faylından import olunmuş WebGL2 fragment shader.`,
+        code: textContent,
+        isCustom: true,
+      },
+    };
+  }
+
+  // 2. Explicit JavaScript Canvas2D script
+  if (
+    lower.endsWith('.js') ||
+    lower.endsWith('.viz.js') ||
+    /function\s+renderFrame\s*\(/.test(trimmed)
+  ) {
+    return {
+      preset: {
+        id: `custom-${Date.now()}`,
+        name: baseName,
+        engine: 'script',
+        format: 'js-script',
+        originTag: 'JS Script Import',
+        description: `${filename} faylından import olunmuş canlı Canvas2D skripti.`,
+        code: textContent,
+        isCustom: true,
+      },
+    };
+  }
+
+  // 3. JSON-based presets (Butterchurn, Classic Spectrum, Spatial 3D)
+  if (trimmed.startsWith('{')) {
+    const json = JSON.parse(trimmed) as Record<string, unknown>;
+    if (json.engine === 'classic') {
+      const cfg = json as unknown as ClassicPresetConfig;
+      return {
+        preset: {
+          id: `custom-${Date.now()}`,
+          name: String(cfg.name || baseName),
+          engine: 'classic',
+          format: 'classic-json',
+          originTag: 'Classic Engine JSON',
+          description: `${filename} — Klassik spektr / VU / ossiloskop konfiqurasiyası.`,
+          code: JSON.stringify(cfg, null, 2),
+          parsedClassic: cfg,
+          isCustom: true,
+        },
+      };
+    }
+
+    if (json.engine === 'spatial3d') {
+      const cfg = json as unknown as SpatialPresetConfig;
+      return {
+        preset: {
+          id: `custom-${Date.now()}`,
+          name: String(cfg.name || baseName),
+          engine: 'spatial3d',
+          format: 'spatial3d-json',
+          originTag: '3D Spatial JSON',
+          description: `${filename} — 3D Spatial vizualizasiya səhnəsi.`,
+          code: JSON.stringify(cfg, null, 2),
+          parsedSpatial: cfg,
+          isCustom: true,
+        },
+      };
+    }
+
+    // Default JSON -> Butterchurn / MilkDrop JSON
+    const { presetObj } = parseMilkPresetSource(trimmed);
+    return {
+      preset: {
+        id: `custom-${Date.now()}`,
+        name: baseName,
+        engine: 'milkdrop',
+        format: 'butterchurn-json',
+        originTag: 'Butterchurn / MilkDrop JSON',
+        description: `${filename} — Butterchurn JSON vizualizasiya preseti.`,
+        code: JSON.stringify(presetObj, null, 2),
+        parsedMilk: presetObj,
+        isCustom: true,
+      },
+    };
+  }
+
+  // 4. Classic Winamp / Poweramp / ProjectM .milk INI text
+  if (lower.endsWith('.milk') || isMilkIniText(trimmed)) {
+    const { presetObj } = parseMilkPresetSource(trimmed);
+    return {
+      preset: {
+        id: `custom-${Date.now()}`,
+        name: baseName,
+        engine: 'milkdrop',
+        format: 'milk',
+        originTag: '.milk INI (Winamp/Poweramp/ProjectM)',
+        description: `${filename} — Orijinal MilkDrop .milk INI preseti.`,
+        code: textContent,
+        parsedMilk: presetObj,
+        isCustom: true,
+      },
+    };
+  }
+
+  // 5. Generic .vis / .ini / .txt text config fallback -> ClassicSpectrumEngine
+  const classicFallback = parseClassicIniFallback(trimmed, baseName);
+  if (classicFallback) {
+    return {
+      preset: {
+        id: `custom-${Date.now()}`,
+        name: baseName,
+        engine: 'classic',
+        format: 'classic-json',
+        originTag: 'INI / VIS Konfiqurasiyası',
+        description: `${filename} mətn konfiqurasiyasından Classic mühərrikinə uyğunlaşdırıldı.`,
+        code: JSON.stringify(classicFallback, null, 2),
+        parsedClassic: classicFallback,
+        isCustom: true,
+      },
+    };
+  }
+
+  throw new Error(
+    `"${filename}" faylının formatı tanınmadı. Dəstəklənən formatlar: .milk, .json, .glsl, .frag, .fs, .js, .vis, .ini`
+  );
+}
+
+export function getExportPayload(
+  preset: VisualizerPreset,
+  editorCode: string,
+  targetFormat?: 'native' | 'milk-ini' | 'butterchurn-json'
+): { content: string; filename: string; mimeType: string } {
+  const safeBase = preset.name.replace(/[^a-zA-Z0-9_\-\u0400-\u04FF\u0100-\u017F ]+/g, '_').trim() || 'preset';
+
+  if (preset.engine === 'milkdrop') {
+    if (targetFormat === 'milk-ini') {
+      if (isMilkIniText(editorCode)) {
+        return {
+          content: editorCode,
+          filename: `${safeBase}.milk`,
+          mimeType: 'text/plain;charset=utf-8',
+        };
+      }
+      const { presetObj } = parseMilkPresetSource(editorCode);
+      return {
+        content: serializeMilkToIni(presetObj, preset.name),
+        filename: `${safeBase}.milk`,
+        mimeType: 'text/plain;charset=utf-8',
+      };
+    }
+
+    if (targetFormat === 'butterchurn-json' || !isMilkIniText(editorCode)) {
+      const { presetObj } = parseMilkPresetSource(editorCode);
+      return {
+        content: JSON.stringify(presetObj, null, 2),
+        filename: `${safeBase}.milk.json`,
+        mimeType: 'application/json;charset=utf-8',
+      };
+    }
+
+    return {
+      content: editorCode,
+      filename: `${safeBase}.milk`,
+      mimeType: 'text/plain;charset=utf-8',
+    };
+  }
+
+  const extMap: Record<EngineId, string> = {
+    milkdrop: 'milk',
+    glsl: 'glsl',
+    classic: 'vis.json',
+    spatial3d: '3d.json',
+    script: 'viz.js',
+  };
+
+  const mimeMap: Record<PresetSourceFormat, string> = {
+    milk: 'text/plain;charset=utf-8',
+    'butterchurn-json': 'application/json;charset=utf-8',
+    glsl: 'text/plain;charset=utf-8',
+    'classic-json': 'application/json;charset=utf-8',
+    'spatial3d-json': 'application/json;charset=utf-8',
+    'js-script': 'text/javascript;charset=utf-8',
+  };
+
+  return {
+    content: editorCode,
+    filename: `${safeBase}.${extMap[preset.engine]}`,
+    mimeType: mimeMap[preset.format] || 'text/plain;charset=utf-8',
+  };
+}
