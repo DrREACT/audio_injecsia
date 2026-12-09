@@ -1,21 +1,17 @@
 # Tələblər və Qəbul Meyarları (REQUIREMENTS)
 
-> Son yenilənmə: 2026-12-08
-
-## 1. Daxil Olmuş Promptlar və Tapşırıqlar
-- **Tapşırıq #1:** Kritik Təlimat Kitabı prinsiplərinə uyğun `docs/` strukturunun qurulması.
-- **Tapşırıq #2:** Təqdim edilmiş HTML (`MilkDrop Studio`) əsasında tam funksional təksəhifəli Web App (`AuraVis Studio`) hazırlanması:
-  - Tam funksional Audio Pleyer + EQ + Pleylist + Sintezator + Mikrofon.
-  - "Görüntü" düyməsi ilə vizualizasiya/video sahəsinə keçid və vizualizasiya daxilində Tam Ekran (`Fullscreen`) düyməsi.
-  - İstəyə uyğun audio-dan videoya çevirmə və endirmə (`MediaRecorder` ilə WebM/MP4).
-  - Mövcud vizualizasiya formatlarının (`.milk`, `.json`, `.glsl`, `.frag`, `.fs`, `.js`, `.vis`, `.ini`) və qabaqcıl pleyer (Winamp, Poweramp, jetAudio, AIMP, ProjectM) üslublarının çoxmühərrikli dəstəyi.
-  - Real-vaxt redaktor (kod + ikiistiqamətli vizual parametrlər), import/export və brauzerdə yadda saxlama.
-
-## 2. Funksional Tələblər və Qəbul Meyarları
-- [x] **FR-001:** Audio Pleyer (fayl yükləmə, pleylist, oynat/dayandır, irəli/geri, vaxt çubuğu, sürət, səs/mute, shuffle/repeat, 10-zolaqlı EQ, sintezator, mikrofon).
-- [x] **FR-002:** Görüntü açma/bağlama (`Audio Pleyer` / `Görüntü (Studiyası)` / `Video Ekranı`) və Fullscreen API (`Tam Ekran` + `F` qısayolu).
-- [x] **FR-003:** Audio-nu videoya çevirmə (30/60 FPS, Kanvas/720p/1080p, səs+görüntü birləşdirilmiş fayl endirməsi) və PNG kadr şəkli.
-- [x] **FR-004:** 5 müstəqil vizualizasiya mühərriki (`MilkDropEngine`, `GlslShaderEngine`, `ClassicSpectrumEngine`, `Spatial3DEngine`, `ScriptedCanvasEngine`).
-- [x] **FR-005:** Universal format import/export (`.milk` INI + JSON, `.glsl`/`.frag`, `.js`, `.vis`/`.ini`) və binar `.dll`/`.avs`/`.so` faylları üçün dürüst xəbərdarlıq.
-- [x] **FR-006:** Real-vaxt kod redaktoru (`Ctrl+Enter` və canlı avto-tətbiq) + vizual parametr sürüşdürücüləri + `localStorage` kitabxanası.
-- [x] **NFR-001:** `tsc --noEmit` və `vite build` xətasız keçir.
+## Funksional Tələblər
+1. **Üst Panel:** Proyekt adı `Audio INJECSIA`, qarşısında 2 bölmə (`audio`, `vizual`), Gecə/Gündüz tema dəyişdiricisi, yalnız ikonlu İnfo düyməsi (üst paneldə "Audio Yüklə" düyməsi yoxdur).
+2. **Sabit Alt Panel:** Bütün bölmələrdə ekranın aşağısına sabit (`fixed`) panel: Menyu düyməsi (yuxarıya açılan dropdown; geniş ekranda `audio` elementləri alt paneldə birbaşa düzülür), animasiyalı mahnı adı (klikdə müvafiq Kitabxana tabına keçid), Prev / Play-Pause / Next düymələri.
+3. **Audio Bölməsi (`audio`):**
+   - **Ekvalazer:** 16, 32 (default), 64 band (5Hz–20kHz), 36 hazır preset (hər biri 16/32/64 band üçün hesablanmış), limitsiz fərdi preset əlavə/silmə, Preamp, Alçaq/Yüksək tezlik tənzimləyicisi, Bypass, Sıfırla.
+   - **Mikşer:** Master səs/Mute, Giriş Trim, File/Synth/Mic kanal səviyyələri, L/R Stereo VU metrlər, Balans/Pan, Stereo Genişlik, L/R Dəyiş, Mono, 3-Band DJ İzolyator, Kompressor, Limiter, Reverb, Stereo Delay, Oxutma sürəti, Crossfade.
+   - **Kitabxana:** 2 tab — `Default` (`public/audio/*.wav`) və `İstifadəçi` (fayl, qovluq `webkitdirectory`, URL əlavəsi). Axtarış, düzülüş filtrləri, çeşidləmə, silmə, `Növbəti oxunan təyin et`, Shuffle, Repeat, vaxt çubuğu.
+   - **Əlavə:** Daxili Groove Sintezator (BPM, ritm şablonu, dalğa forması, qamma, cutoff, rezonans, sub-bass, swing) və Mikrofon ayarları (cihaz seçimi, gain, noise gate, AEC/NS/AGC).
+   - **Boş Sahə Qaydası:** Audio bölməsində aktiv alt panel seçilməyibsə, üst və alt panel arasında vizualizasiya göstərilir.
+4. **Vizual Bölməsi (`vizual`) və Səhnə:**
+   - **Drawer (`VisualDrawer`):** Mobil ekranda altdan üst sərhəddən dartılaraq hündürlüyü dəyişdirilə bilən drawer, tablet/PC-də yan drawer. Yalnız özünün `X` düyməsi ilə bağlanır (kənara kliklə bağlanmır).
+   - **Redaktor:** Yüklə, Endir, Yeni yarat (template siyahısı), Yadda saxla dropdown (`Mövcud Preseti Dəyiş` / `Yeni Kimi Yadda Saxla...`), Sıfırla, Canlı tətbiq vs `Tətbiq et`, Kod & Parametr inspektoru.
+   - **Vizualizasiya Menyusu:** Mühərrik seçimi, preset siyahısı, favoritlər, axtarış, ad/favorit sıralaması, Avtokeçid (vaxt `15s/30s/60s` və ya əl ilə `>=10s`, trek dəyişikliyi, ardıcıl və ya random).
+   - **Video Çək:** Format/kodek, FPS, Bitrate, tam Aspect Ratio siyahısı (Default Kanvas, 16:9, 9:16, 1:1, 4:3, 21:9, 4:5), dinamik Resolution siyahısı, canlı Default Kanvas ölçüsü.
+   - **Vizualizasiya Ekranı Üzəri:** Yalnız `Tam Ekran`, `Ekran Şəkli (PNG)`, `REC` düymələri və canlı telemetriya (`Bas`, `Orta`, `Zil`, düzəldilmiş canlı `BPM`, `FPS`).

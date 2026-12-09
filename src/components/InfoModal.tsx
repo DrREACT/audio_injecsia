@@ -23,30 +23,30 @@ export const InfoModal: React.FC<InfoModalProps> = ({ open, onClose }) => {
       role="dialog"
       aria-modal="true"
       aria-labelledby="info-modal-title"
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-[#11161f] border border-[#2d3748] rounded-2xl max-w-2xl w-full max-h-[86vh] overflow-y-auto p-6 text-[#c9d1d9]"
+        className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl max-w-2xl w-full max-h-[86vh] overflow-y-auto p-4 sm:p-6 text-[var(--text-secondary)] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-[#232b38] pb-4 mb-5">
+        <div className="flex items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-4 mb-5">
           <div>
             <h2
               id="info-modal-title"
-              className="font-display text-xl font-bold text-[#f0f6fc]"
+              className="text-lg sm:text-xl font-bold text-[var(--text-primary)]"
             >
-              AuraVis Studio — Çoxmühərrikli Audio & Vizualizasiya Bələdçisi
+              Audio INJECSIA — Bələdçi və İmkanlar
             </h2>
-            <p className="text-xs text-[#8b949e] mt-1">
-              5 müstəqil render mühərriki · Real-vaxt redaktor · Audio-dan Video ixracı
+            <p className="text-xs text-[var(--text-muted)] mt-1">
+              5 render mühərriki · 16/32/64-band EQ · Pro Mikşer · Video İxrac Studiyası
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Bağla"
-            className="p-1.5 rounded-lg text-[#8b949e] hover:text-[#f0f6fc] hover:bg-[#171e29] transition-colors"
+            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] border border-[var(--border-subtle)] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -54,60 +54,62 @@ export const InfoModal: React.FC<InfoModalProps> = ({ open, onClose }) => {
 
         <div className="space-y-5 text-sm leading-relaxed">
           <section>
-            <h3 className="font-display font-semibold text-[#f0f6fc] mb-2">
-              1. Dəstəklənən 5 Vizualizasiya Mühərriki
+            <h3 className="font-bold text-[var(--text-primary)] mb-2">
+              1. Bölmələr və Rəng Sistemi
             </h3>
-            <ul className="space-y-1.5 text-xs text-[#c9d1d9]">
+            <ul className="space-y-1.5 text-xs">
               <li>
-                <strong className="text-[#f0883e]">MilkDrop / Butterchurn:</strong> Winamp, ProjectM və Poweramp-da istifadə olunan orijinal <code className="font-mono-code text-[#38bdf8]">.milk</code> INI fayllarını və <code className="font-mono-code text-[#38bdf8]">.json</code> Butterchurn presetlərini WebGL2 ilə göstərir.
+                <strong className="text-[var(--accent)]">audio (Cyan):</strong> Sabit alt paneldən Ekvalazer (16/32/64 band, 5Hz–20kHz, 36+ hazır və fərdi preset), Mikşer (Stereo VU, Balance, Stereo Genişlik, 3-Band DJ İzolyator, Kompressor, Reverb, Delay), Kitabxana (Default proyekt qovluğu + İstifadəçi siyahısı/URL/Qovluq) və Əlavə (Sintezator & Mikrofon) açılır. Aktiv bölmə yoxdursa vizualizasiya göstərilir.
               </li>
               <li>
-                <strong className="text-[#f0883e]">GLSL Fragment Shader:</strong> Shadertoy, GLSL Sandbox və Kodi üslublu <code className="font-mono-code text-[#38bdf8]">.glsl</code>, <code className="font-mono-code text-[#38bdf8]">.frag</code>, <code className="font-mono-code text-[#38bdf8]">.fs</code> shaderlərini <code className="font-mono-code text-[#38bdf8]">iChannel0</code> audio teksturası və <code className="font-mono-code text-[#38bdf8]">iBass/iMid/iTreble/iBeat</code> uniformları ilə işlədir.
+                <strong className="text-[var(--accent)]">vizual (Emerald):</strong> Alt menyudan açılan paneldə (Redaktor, Vizualizasiya siyahısı & Avtokeçid, Video Çək) bütün vizualizasiya idarəetməsi yerləşir.
               </li>
               <li>
-                <strong className="text-[#f0883e]">Klassik Pleyer Analizatoru:</strong> Winamp alov spektri, AIMP ikili analoq VU əqrəbləri, jetAudio üfüqi dalğa, Poweramp dairəvi beat halqası və X-Y faza ossiloskopu (<code className="font-mono-code text-[#38bdf8]">.vis</code>, <code className="font-mono-code text-[#38bdf8]">.ini</code>, <code className="font-mono-code text-[#38bdf8]">.json</code>).
-              </li>
-              <li>
-                <strong className="text-[#f0883e]">3D Spatial Mühərrik:</strong> 3D Audio Terrain, Hyperdrive Tunel, Fibonacci Kürə və Simatik Dalğa Matrisi.
-              </li>
-              <li>
-                <strong className="text-[#f0883e]">Canlı JavaScript Skript:</strong> Öz <code className="font-mono-code text-[#38bdf8]">renderFrame(ctx, audio, size)</code> funksiyanızı yazıb <code className="font-mono-code text-[#38bdf8]">.js</code> kimi import/export edin.
+                <strong className="text-[#f97316]">REC Aktiv (Narıncı):</strong> Video yazılması aktiv olduqda bütün proqram vurğu rəngi avtomatik narıncıya keçir.
               </li>
             </ul>
-            <p className="text-xs text-[#8b949e] mt-2">
-              Qeyd: Winamp <code className="font-mono-code">.dll</code> / <code className="font-mono-code">.avs</code> və Poweramp nativ <code className="font-mono-code">.so</code> kimi kompilasiya edilmiş binar plaginlər brauzer təhlükəsizlik mühitində birbaşa icra oluna bilməz; fayl seçildikdə binar yoxlama xəbərdarlığı göstərilir.
-            </p>
           </section>
 
           <section>
-            <h3 className="font-display font-semibold text-[#f0f6fc] mb-2">
-              2. Audio-nu Videoya Çevirmə (Video İxracı)
+            <h3 className="font-bold text-[var(--text-primary)] mb-2">
+              2. Dəstəklənən 5 Vizualizasiya Mühərriki
             </h3>
-            <p className="text-xs text-[#c9d1d9]">
-              <strong>Görüntü (Studiyası)</strong> və ya <strong>Video Ekranı</strong> rejiminə keçdikdən sonra vizualizasiya panelinin yuxarı sağ küncündəki <strong>Video Çək</strong> düyməsini sıxın. 30/60 FPS və Canvas / 720p HD / 1080p Full HD ölçüsündə həm görüntünü, həm də EQ-dan keçmiş audionu birləşdirərək <code className="font-mono-code text-[#38bdf8]">.webm</code> / <code className="font-mono-code text-[#38bdf8]">.mp4</code> faylı kimi endirə bilərsiniz.
-            </p>
+            <ul className="space-y-1.5 text-xs">
+              <li>
+                <strong className="text-[var(--accent)]">MilkDrop / Butterchurn:</strong> Winamp, ProjectM və Poweramp-da istifadə olunan <code className="text-[var(--text-primary)] font-semibold">.milk</code> INI və <code className="text-[var(--text-primary)] font-semibold">.json</code> Butterchurn presetlərini WebGL2 ilə göstərir.
+              </li>
+              <li>
+                <strong className="text-[var(--accent)]">GLSL Fragment Shader:</strong> <code className="text-[var(--text-primary)] font-semibold">.glsl</code>, <code className="text-[var(--text-primary)] font-semibold">.frag</code>, <code className="text-[var(--text-primary)] font-semibold">.fs</code> shaderlərini canlı audio tekstura və uniformlarla işlədir.
+              </li>
+              <li>
+                <strong className="text-[var(--accent)]">Klassik Pleyer Analizatoru:</strong> Winamp, AIMP VU, jetAudio, Poweramp dairəvi spektr və X-Y ossiloskopu.
+              </li>
+              <li>
+                <strong className="text-[var(--accent)]">3D Spatial & JS Skript:</strong> 3D Terrain/Tunel/Kürə və canlı <code className="text-[var(--text-primary)] font-semibold">.js</code> kanvas skriptləri.
+              </li>
+            </ul>
           </section>
 
           <section>
-            <h3 className="font-display font-semibold text-[#f0f6fc] mb-2">
+            <h3 className="font-bold text-[var(--text-primary)] mb-2">
               3. Klaviatura Qısayolları
             </h3>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="bg-[#090c12] border border-[#232b38] rounded-lg px-3 py-2 flex justify-between">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div className="bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 flex justify-between">
                 <span>Oynat / Dayandır</span>
-                <kbd className="font-mono-code text-[#f0883e]">Space</kbd>
+                <kbd className="font-semibold text-[var(--accent)]">Space</kbd>
               </div>
-              <div className="bg-[#090c12] border border-[#232b38] rounded-lg px-3 py-2 flex justify-between">
+              <div className="bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 flex justify-between">
                 <span>Tam Ekran</span>
-                <kbd className="font-mono-code text-[#f0883e]">F</kbd>
+                <kbd className="font-semibold text-[var(--accent)]">F</kbd>
               </div>
-              <div className="bg-[#090c12] border border-[#232b38] rounded-lg px-3 py-2 flex justify-between">
-                <span>Görüntü Rejimi Dəyiş</span>
-                <kbd className="font-mono-code text-[#f0883e]">V</kbd>
+              <div className="bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 flex justify-between">
+                <span>Bölmə Dəyiş (audio / vizual)</span>
+                <kbd className="font-semibold text-[var(--accent)]">V</kbd>
               </div>
-              <div className="bg-[#090c12] border border-[#232b38] rounded-lg px-3 py-2 flex justify-between">
+              <div className="bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 flex justify-between">
                 <span>Redaktoru Tətbiq Et</span>
-                <kbd className="font-mono-code text-[#f0883e]">Ctrl + Enter</kbd>
+                <kbd className="font-semibold text-[var(--accent)]">Ctrl + Enter</kbd>
               </div>
             </div>
           </section>

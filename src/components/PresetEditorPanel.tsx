@@ -2,20 +2,22 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
   Code2,
   Download,
+  FilePlus2,
   FolderOpen,
   RotateCcw,
   Save,
   Sliders,
   Sparkles,
-  UploadCloud,
 } from 'lucide-react';
 import { isMilkIniText } from '../engines/MilkDropEngine';
 import type {
   ClassicMode,
   ClassicPresetConfig,
   EngineDiagnostic,
+  EngineId,
   SpatialPresetConfig,
   SpatialSceneMode,
   VisualizerPreset,
@@ -30,12 +32,31 @@ interface PresetEditorPanelProps {
   onToggleLiveAutoApply: () => void;
   onApplyCode: () => void;
   onResetPreset: () => void;
-  onSaveToLibrary: () => void;
+  onUpdateCurrentPreset: () => void;
+  onSaveAsNewPreset: (name: string) => void;
+  onCreateNewPreset: (templateKind: EngineId | 'milk-ini') => void;
   onImportFiles: (files: FileList) => void;
   onExportPreset: (target?: 'native' | 'milk-ini' | 'butterchurn-json') => void;
 }
 
-type EditorTab = 'code' | 'params' | 'io';
+type EditorTab = 'code' | 'params';
+
+function readMilkIniValue(ini: string, keys: string[], fallback: number): number {
+  for (const key of keys) {
+    const rx = new RegExp(`^${key}\\s*=\\s*([-+]?[0-9]*\\.?[0-9]+)`, 'mi');
+    const m = ini.match(rx);
+    if (m) return Number(m[1]);
+  }
+  return fallback;
+}
+
+function writeMilkIniValue(ini: string, key: string, value: number): string {
+  const rx = new RegExp(`^(${key}\\s*=\\s*)([-+]?[0-9]*\\.?[0-9]+)`, 'mi');
+  if (rx.test(ini)) {
+    return ini.replace(rx, `$1${value}`);
+  }
+  return `${ini.trimEnd()}\n${key}=${value}`;
+}
 
 export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
   preset,
@@ -46,16 +67,25 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
   onToggleLiveAutoApply,
   onApplyCode,
   onResetPreset,
-  onSaveToLibrary,
+  onUpdateCurrentPreset,
+  onSaveAsNewPreset,
+  onCreateNewPreset,
   onImportFiles,
   onExportPreset,
 }) => {
   const [tab, setTab] = useState<EditorTab>('code');
+  const [showSaveMenu, setShowSaveMenu] = useState(false);
+  const [showNewMenu, setShowNewMenu] = useState(false);
+  const [showSaveAsPrompt, setShowSaveAsPrompt] = useState(false);
+  const [newNameInput, setNewNameInput] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const lineCount = useMemo(() => Math.max(1, code.split('\n').length), [code]);
+  const isIni = useMemo(
+    () => preset.engine === 'milkdrop' && isMilkIniText(code),
+    [preset.engine, code]
+  );
 
-  // Parse classic or spatial JSON for two-way visual parameter sliders
   const parsedClassic = useMemo<ClassicPresetConfig | null>(() => {
     if (preset.engine !== 'classic') return null;
     try {
@@ -71,16 +101,16 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
           peakFalloff: Number(obj.peakFalloff ?? 1.4),
           mirror: Boolean(obj.mirror ?? true),
           glow: Number(obj.glow ?? 10),
-          primaryColor: obj.primaryColor || '#f0883e',
-          secondaryColor: obj.secondaryColor || '#38bdf8',
-          accentColor: obj.accentColor || '#f43f5e',
+          primaryColor: obj.primaryColor || '#06b6d4',
+          secondaryColor: obj.secondaryColor || '#10b981',
+          accentColor: obj.accentColor || '#f97316',
           backgroundColor: obj.backgroundColor || '#090c12',
           lineWidth: Number(obj.lineWidth ?? 2.5),
           rotationSpeed: Number(obj.rotationSpeed ?? 0.4),
         };
       }
     } catch {
-      // invalid JSON while typing
+      // typing
     }
     return preset.parsedClassic ?? null;
   }, [code, preset]);
@@ -99,39 +129,75 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
           reactivity: Number(obj.reactivity ?? 1.4),
           fov: Number(obj.fov ?? 380),
           particleSize: Number(obj.particleSize ?? 2.5),
-          primaryColor: obj.primaryColor || '#38bdf8',
-          secondaryColor: obj.secondaryColor || '#f0883e',
+          primaryColor: obj.primaryColor || '#10b981',
+          secondaryColor: obj.secondaryColor || '#06b6d4',
           backgroundColor: obj.backgroundColor || '#07090f',
           wireframe: Boolean(obj.wireframe ?? true),
           bloom: Number(obj.bloom ?? 10),
         };
       }
     } catch {
-      // invalid JSON
+      // typing
     }
     return preset.parsedSpatial ?? null;
   }, [code, preset]);
 
-  const parsedMilkBaseVals = useMemo<Record<string, number> | null>(() => {
-    if (preset.engine !== 'milkdrop' || isMilkIniText(code)) return null;
+  const milkParams = useMemo(() => {
+    if (preset.engine !== 'milkdrop') return null;
+    if (isIni) {
+      return {
+        zoom: readMilkIniValue(code, ['zoom'], 1.0),
+        rot: readMilkIniValue(code, ['rot'], 0.0),
+        decay: readMilkIniValue(code, ['fDecay', 'decay'], 0.98),
+        gamma: readMilkIniValue(code, ['fGammaAdj', 'gammaadj'], 1.5),
+        warp: readMilkIniValue(code, ['warp'], 0.01),
+        waveAlpha: readMilkIniValue(code, ['fWaveAlpha', 'wave_a'], 1.0),
+        waveScale: readMilkIniValue(code, ['fWaveScale', 'wavescale'], 1.0),
+        echoZoom: readMilkIniValue(code, ['fVideoEchoZoom', 'videoechozoom'], 1.0),
+        echoAlpha: readMilkIniValue(code, ['fVideoEchoAlpha', 'videoechoalpha'], 0.0),
+      };
+    }
     try {
       const obj = JSON.parse(code) as { baseVals?: Record<string, number> };
-      if (obj && typeof obj === 'object' && obj.baseVals && typeof obj.baseVals === 'object') {
-        return obj.baseVals;
-      }
+      const bv = obj?.baseVals || {};
+      return {
+        zoom: Number(bv.zoom ?? 1.0),
+        rot: Number(bv.rot ?? 0.0),
+        decay: Number(bv.decay ?? 0.98),
+        gamma: Number(bv.gammaadj ?? 1.5),
+        warp: Number(bv.warp ?? 0.01),
+        waveAlpha: Number(bv.wave_a ?? 1.0),
+        waveScale: Number(bv.wavescale ?? 1.0),
+        echoZoom: Number(bv.videoechozoom ?? 1.0),
+        echoAlpha: Number(bv.videoechoalpha ?? 0.0),
+      };
+    } catch {
+      return null;
+    }
+  }, [code, isIni, preset.engine]);
+
+  const updateMilkParam = (jsonKey: string, iniKey: string, val: number) => {
+    if (isIni) {
+      onChangeCode(writeMilkIniValue(code, iniKey, val));
+      return;
+    }
+    try {
+      const obj = JSON.parse(code) as Record<string, unknown>;
+      const bv = (obj.baseVals as Record<string, unknown>) || {};
+      onChangeCode(
+        JSON.stringify({ ...obj, baseVals: { ...bv, [jsonKey]: val } }, null, 2)
+      );
     } catch {
       // ignore
     }
-    return null;
-  }, [code, preset.engine]);
+  };
 
   const updateClassicField = <K extends keyof ClassicPresetConfig>(
     key: K,
     val: ClassicPresetConfig[K]
   ) => {
     if (!parsedClassic) return;
-    const next = { ...parsedClassic, [key]: val };
-    onChangeCode(JSON.stringify(next, null, 2));
+    onChangeCode(JSON.stringify({ ...parsedClassic, [key]: val }, null, 2));
   };
 
   const updateSpatialField = <K extends keyof SpatialPresetConfig>(
@@ -139,58 +205,217 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
     val: SpatialPresetConfig[K]
   ) => {
     if (!parsedSpatial) return;
-    const next = { ...parsedSpatial, [key]: val };
-    onChangeCode(JSON.stringify(next, null, 2));
+    onChangeCode(JSON.stringify({ ...parsedSpatial, [key]: val }, null, 2));
   };
 
-  const updateMilkBaseVal = (key: string, val: number) => {
-    try {
-      const obj = JSON.parse(code) as Record<string, unknown>;
-      const baseVals = ((obj.baseVals as Record<string, unknown>) || {});
-      const updated = {
-        ...obj,
-        baseVals: {
-          ...baseVals,
-          [key]: val,
-        },
-      };
-      onChangeCode(JSON.stringify(updated, null, 2));
-    } catch {
-      // ignore
-    }
+  const handleSaveAsSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newNameInput.trim();
+    if (!trimmed) return;
+    onSaveAsNewPreset(trimmed);
+    setNewNameInput('');
+    setShowSaveAsPrompt(false);
+    setShowSaveMenu(false);
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-      e.preventDefault();
-      onApplyCode();
-    }
-  };
-
-  const handlePrettifyJson = () => {
-    try {
-      const obj = JSON.parse(code);
-      onChangeCode(JSON.stringify(obj, null, 2));
-    } catch {
-      // ignore if not JSON
-    }
+  const insertSnippet = (snippet: string) => {
+    onChangeCode(`${code.trimEnd()}\n\n${snippet}`);
   };
 
   return (
-    <aside
-      aria-label="Vizualizasiya redaktoru"
-      className="w-full lg:w-[440px] xl:w-[470px] shrink-0 bg-[#0d1117] border-t lg:border-t-0 lg:border-l border-[#232b38] flex flex-col min-h-0"
-    >
-      {/* Editor Header + Tabs */}
-      <div className="px-3.5 py-2.5 bg-[#11161f] border-b border-[#232b38] flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-1 bg-[#090c12] p-0.5 rounded-lg border border-[#232b38]">
+    <div className="flex-1 min-h-0 flex flex-col">
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept=".milk,.json,.glsl,.frag,.fs,.shader,.js,.vis,.ini,.txt,.avs,.dll"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files && e.target.files.length > 0) {
+            onImportFiles(e.target.files);
+          }
+          e.target.value = '';
+        }}
+      />
+
+      {/* Action Toolbar: Upload, Download, New, Save Dropdown, Reset */}
+      <div className="px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-input)] flex flex-wrap items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="px-2 py-1 rounded-md text-xs font-medium bg-[var(--bg-elevated)] hover:border-[var(--accent)] border border-[var(--border-subtle)] text-[var(--text-primary)] flex items-center gap-1"
+        >
+          <FolderOpen className="w-3.5 h-3.5 text-[var(--accent)]" />
+          <span>Yüklə</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onExportPreset(isIni ? 'milk-ini' : 'native')}
+          className="px-2 py-1 rounded-md text-xs font-medium bg-[var(--bg-elevated)] hover:border-[var(--accent)] border border-[var(--border-subtle)] text-[var(--text-primary)] flex items-center gap-1"
+        >
+          <Download className="w-3.5 h-3.5 text-[var(--accent)]" />
+          <span>Endir</span>
+        </button>
+
+        {/* Create New Preset Dropdown */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setShowNewMenu((v) => !v);
+              setShowSaveMenu(false);
+            }}
+            className="px-2 py-1 rounded-md text-xs font-medium bg-[var(--bg-elevated)] hover:border-[var(--accent)] border border-[var(--border-subtle)] text-[var(--text-primary)] flex items-center gap-1"
+          >
+            <FilePlus2 className="w-3.5 h-3.5 text-[var(--accent)]" />
+            <span>Yeni</span>
+            <ChevronDown className="w-3 h-3" />
+          </button>
+
+          {showNewMenu && (
+            <div className="absolute left-0 top-full mt-1 w-48 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-1 shadow-2xl z-40 text-xs">
+              {(
+                [
+                  { id: 'milk-ini', label: 'Yeni .milk (INI)' },
+                  { id: 'glsl', label: 'Yeni GLSL Shader' },
+                  { id: 'classic', label: 'Yeni Klassik Spektr' },
+                  { id: 'spatial3d', label: 'Yeni 3D Səhnə' },
+                  { id: 'script', label: 'Yeni JS Skript' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    onCreateNewPreset(item.id);
+                    setShowNewMenu(false);
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Save Dropdown (Update Current / Save As New) */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setShowSaveMenu((v) => !v);
+              setShowNewMenu(false);
+            }}
+            className="px-2 py-1 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] flex items-center gap-1"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>Yadda Saxla</span>
+            <ChevronDown className="w-3 h-3" />
+          </button>
+
+          {showSaveMenu && (
+            <div className="absolute left-0 top-full mt-1 w-52 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-1.5 shadow-2xl z-40 text-xs space-y-1">
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateCurrentPreset();
+                  setShowSaveMenu(false);
+                }}
+                className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium"
+              >
+                Mövcud Preseti Dəyiş
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewNameInput(`${preset.name} (Kopya)`);
+                  setShowSaveAsPrompt(true);
+                }}
+                className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--accent)] font-semibold"
+              >
+                Yeni Kimi Yadda Saxla...
+              </button>
+              {preset.engine === 'milkdrop' && (
+                <>
+                  <div className="border-t border-[var(--border-subtle)] my-1" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onExportPreset('milk-ini');
+                      setShowSaveMenu(false);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
+                  >
+                    Fayl: .milk (INI) Endir
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onExportPreset('butterchurn-json');
+                      setShowSaveMenu(false);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
+                  >
+                    Fayl: .milk.json Endir
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={onResetPreset}
+          title="İlkin vəziyyətə qaytar"
+          className="px-2 py-1 rounded-md text-xs font-medium bg-[var(--bg-elevated)] hover:border-[var(--accent)] border border-[var(--border-subtle)] text-[var(--text-primary)] flex items-center gap-1"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          <span>Sıfırla</span>
+        </button>
+      </div>
+
+      {/* Save-As Inline Prompt */}
+      {showSaveAsPrompt && (
+        <form
+          onSubmit={handleSaveAsSubmit}
+          className="px-3 py-2 bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] flex items-center gap-2 shrink-0"
+        >
+          <input
+            type="text"
+            value={newNameInput}
+            onChange={(e) => setNewNameInput(e.target.value)}
+            placeholder="Yeni preset adı..."
+            className="flex-1 min-w-0 bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded px-2 py-1 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+          />
+          <button
+            type="submit"
+            className="px-2.5 py-1 rounded text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)]"
+          >
+            Saxla
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowSaveAsPrompt(false)}
+            className="px-2 py-1 rounded text-xs text-[var(--text-muted)]"
+          >
+            Ləğv
+          </button>
+        </form>
+      )}
+
+      {/* Sub-tabs: Code vs Parameters + Live Apply / Apply Button */}
+      <div className="px-3 py-2 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1 bg-[var(--bg-input)] p-0.5 rounded-lg border border-[var(--border-subtle)]">
           <button
             type="button"
             onClick={() => setTab('code')}
-            className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+            className={`px-2.5 py-1 rounded text-xs font-medium flex items-center gap-1 ${
               tab === 'code'
-                ? 'bg-[#171e29] text-[#f0f6fc]'
-                : 'text-[#8b949e] hover:text-[#e6edf3]'
+                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                : 'text-[var(--text-muted)]'
             }`}
           >
             <Code2 className="w-3.5 h-3.5" />
@@ -199,26 +424,14 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
           <button
             type="button"
             onClick={() => setTab('params')}
-            className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+            className={`px-2.5 py-1 rounded text-xs font-medium flex items-center gap-1 ${
               tab === 'params'
-                ? 'bg-[#171e29] text-[#f0f6fc]'
-                : 'text-[#8b949e] hover:text-[#e6edf3]'
+                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                : 'text-[var(--text-muted)]'
             }`}
           >
             <Sliders className="w-3.5 h-3.5" />
             <span>Parametrlər</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('io')}
-            className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-              tab === 'io'
-                ? 'bg-[#171e29] text-[#f0f6fc]'
-                : 'text-[#8b949e] hover:text-[#e6edf3]'
-            }`}
-          >
-            <UploadCloud className="w-3.5 h-3.5" />
-            <span>İmport / İxrac</span>
           </button>
         </div>
 
@@ -226,26 +439,26 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
           <button
             type="button"
             onClick={onToggleLiveAutoApply}
-            title="Yazdıqca avtomatik tətbiq et"
-            className={`px-2 py-1 rounded-md text-[11px] font-medium border flex items-center gap-1 whitespace-nowrap ${
+            className={`px-2 py-1 rounded text-[11px] font-medium border flex items-center gap-1 ${
               liveAutoApply
-                ? 'bg-[#238636]/20 border-[#2ea043] text-[#3fb950]'
-                : 'bg-[#171e29] border-[#232b38] text-[#8b949e]'
+                ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]'
+                : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-muted)]'
             }`}
           >
             <Sparkles className="w-3 h-3" />
-            <span>Canlı</span>
+            <span>{liveAutoApply ? 'Canlı: Açıq' : 'Canlı: Bağlı'}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onApplyCode}
-            title="Tətbiq et (Ctrl+Enter)"
-            className="px-2.5 py-1 rounded-md text-xs font-semibold bg-[#238636] hover:bg-[#2ea043] text-white flex items-center gap-1 whitespace-nowrap"
-          >
-            <Check className="w-3.5 h-3.5" />
-            <span>Tətbiq et</span>
-          </button>
+          {!liveAutoApply && (
+            <button
+              type="button"
+              onClick={onApplyCode}
+              className="px-2.5 py-1 rounded text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] flex items-center gap-1"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>Tətbiq et</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -253,20 +466,20 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
       {diagnostic && !diagnostic.ok && (
         <div
           role="alert"
-          className="px-3.5 py-2 bg-[#da3633]/15 border-b border-[#da3633]/40 text-xs text-[#f85149] flex items-start gap-2 shrink-0"
+          className="px-3 py-2 bg-rose-500/15 border-b border-rose-500/40 text-xs text-rose-400 flex items-start gap-2 shrink-0"
         >
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-          <div className="min-w-0 flex-1 break-words font-mono-code text-[11px]">
+          <div className="min-w-0 flex-1 break-words text-[11px]">
             {diagnostic.line ? `Sətir ${diagnostic.line}: ` : ''}
             {diagnostic.message}
           </div>
         </div>
       )}
 
-      {/* Tab Content */}
-      {tab === 'code' && (
-        <div className="flex-1 min-h-0 flex flex-col p-2.5 gap-2">
-          <div className="flex items-center justify-between text-[11px] text-[#8b949e] px-1">
+      {/* Body */}
+      {tab === 'code' ? (
+        <div className="flex-1 min-h-0 flex flex-col p-2.5 gap-1.5">
+          <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)] px-1">
             <span className="truncate">
               {preset.name} · {preset.originTag}
             </span>
@@ -274,57 +487,46 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
               {code.trim().startsWith('{') && (
                 <button
                   type="button"
-                  onClick={handlePrettifyJson}
-                  className="hover:text-[#e6edf3] underline"
+                  onClick={() => {
+                    try {
+                      onChangeCode(JSON.stringify(JSON.parse(code), null, 2));
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="hover:text-[var(--text-primary)] underline"
                 >
-                  JSON Formatla
+                  Formatla
                 </button>
               )}
-              <span className="font-mono-code tabular-nums">{lineCount} sətir</span>
+              <span className="tabular-nums">{lineCount} sətir</span>
             </div>
           </div>
 
           <textarea
             value={code}
             onChange={(e) => onChangeCode(e.target.value)}
-            onKeyDown={handleKeyDown}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                onApplyCode();
+              }
+            }}
             spellCheck={false}
             aria-label="Vizualizasiya preset kodu"
-            className="flex-1 min-h-0 w-full bg-[#090c12] text-[#e6edf3] border border-[#232b38] focus:border-[#38bdf8] rounded-lg p-3 font-mono-code text-xs leading-relaxed resize-none outline-none"
+            className="flex-1 min-h-[160px] w-full bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-subtle)] focus:border-[var(--accent)] rounded-lg p-3 text-xs leading-relaxed resize-none outline-none"
           />
-
-          <div className="flex items-center justify-between gap-2 pt-0.5">
-            <button
-              type="button"
-              onClick={onResetPreset}
-              className="px-2.5 py-1.5 rounded-md text-xs text-[#c9d1d9] hover:text-white bg-[#171e29] border border-[#232b38] flex items-center gap-1.5"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Sıfırla</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onSaveToLibrary}
-              className="px-2.5 py-1.5 rounded-md text-xs text-[#38bdf8] hover:bg-[#171e29] border border-[#232b38] flex items-center gap-1.5"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>Kitabxanaya Saxla</span>
-            </button>
-          </div>
         </div>
-      )}
-
-      {tab === 'params' && (
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
+      ) : (
+        <div className="flex-1 overflow-y-auto p-3.5 space-y-3.5 text-xs">
           {preset.engine === 'classic' && parsedClassic && (
             <>
               <div>
-                <label className="block text-[#8b949e] mb-1.5">Pleyer Analizator Rejimi</label>
+                <label className="block text-[var(--text-muted)] mb-1">Pleyer Stil Rejimi</label>
                 <select
                   value={parsedClassic.mode}
                   onChange={(e) => updateClassicField('mode', e.target.value as ClassicMode)}
-                  className="w-full bg-[#090c12] border border-[#232b38] rounded-lg px-3 py-2 text-[#e6edf3]"
+                  className="w-full bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-2 text-[var(--text-primary)]"
                 >
                   <option value="winamp-bars">Winamp Classic Fire Bars</option>
                   <option value="aimp-vu-mirror">AIMP Analog VU & Mirror</option>
@@ -333,87 +535,29 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
                   <option value="oscilloscope-xy">Dual Oscilloscope & XY Vector</option>
                 </select>
               </div>
+              <ParamSlider label="Zolaq sayı" value={parsedClassic.barCount} min={12} max={128} step={2} onChange={(v) => updateClassicField('barCount', v)} />
+              <ParamSlider label="Həssaslıq" value={parsedClassic.sensitivity} min={0.4} max={3.0} step={0.05} onChange={(v) => updateClassicField('sensitivity', v)} />
+              <ParamSlider label="Hamarlama" value={parsedClassic.smoothing} min={0.1} max={0.92} step={0.02} onChange={(v) => updateClassicField('smoothing', v)} />
+              <ParamSlider label="Pik düşmə sürəti" value={parsedClassic.peakFalloff} min={0.2} max={4.0} step={0.1} onChange={(v) => updateClassicField('peakFalloff', v)} />
+              <ParamSlider label="Parıltı (Glow)" value={parsedClassic.glow} min={0} max={32} step={1} onChange={(v) => updateClassicField('glow', v)} />
+              <ParamSlider label="Xətt qalınlığı" value={parsedClassic.lineWidth} min={1} max={8} step={0.5} onChange={(v) => updateClassicField('lineWidth', v)} />
+              <ParamSlider label="Fırlanma sürəti" value={parsedClassic.rotationSpeed} min={-2} max={2} step={0.05} onChange={(v) => updateClassicField('rotationSpeed', v)} />
 
-              <SliderRow
-                label="Zolaq sayı (Bars)"
-                value={parsedClassic.barCount}
-                min={12}
-                max={128}
-                step={2}
-                onChange={(v) => updateClassicField('barCount', v)}
-              />
-              <SliderRow
-                label="Həssaslıq (Sensitivity)"
-                value={parsedClassic.sensitivity}
-                min={0.4}
-                max={3.0}
-                step={0.05}
-                onChange={(v) => updateClassicField('sensitivity', v)}
-              />
-              <SliderRow
-                label="Hamarlama (Smoothing)"
-                value={parsedClassic.smoothing}
-                min={0.1}
-                max={0.92}
-                step={0.02}
-                onChange={(v) => updateClassicField('smoothing', v)}
-              />
-              <SliderRow
-                label="Parıltı (Glow)"
-                value={parsedClassic.glow}
-                min={0}
-                max={32}
-                step={1}
-                onChange={(v) => updateClassicField('glow', v)}
-              />
-              <SliderRow
-                label="Xətt qalınlığı"
-                value={parsedClassic.lineWidth}
-                min={1}
-                max={8}
-                step={0.5}
-                onChange={(v) => updateClassicField('lineWidth', v)}
-              />
-              <SliderRow
-                label="Fırlanma sürəti"
-                value={parsedClassic.rotationSpeed}
-                min={-2}
-                max={2}
-                step={0.05}
-                onChange={(v) => updateClassicField('rotationSpeed', v)}
-              />
-
-              <label className="flex items-center justify-between bg-[#11161f] border border-[#232b38] rounded-lg px-3 py-2.5 cursor-pointer">
+              <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 cursor-pointer">
                 <span>Güzgü əksi (Mirror)</span>
                 <input
                   type="checkbox"
                   checked={parsedClassic.mirror}
                   onChange={(e) => updateClassicField('mirror', e.target.checked)}
-                  className="accent-[#f0883e]"
+                  className="accent-[var(--accent)]"
                 />
               </label>
 
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                <ColorField
-                  label="Əsas Rəng"
-                  value={parsedClassic.primaryColor}
-                  onChange={(v) => updateClassicField('primaryColor', v)}
-                />
-                <ColorField
-                  label="İkinci Rəng"
-                  value={parsedClassic.secondaryColor}
-                  onChange={(v) => updateClassicField('secondaryColor', v)}
-                />
-                <ColorField
-                  label="Pik / Vurğu"
-                  value={parsedClassic.accentColor}
-                  onChange={(v) => updateClassicField('accentColor', v)}
-                />
-                <ColorField
-                  label="Arxa Fon"
-                  value={parsedClassic.backgroundColor}
-                  onChange={(v) => updateClassicField('backgroundColor', v)}
-                />
+              <div className="grid grid-cols-2 gap-2.5">
+                <ColorPicker label="Əsas Rəng" value={parsedClassic.primaryColor} onChange={(v) => updateClassicField('primaryColor', v)} />
+                <ColorPicker label="İkinci Rəng" value={parsedClassic.secondaryColor} onChange={(v) => updateClassicField('secondaryColor', v)} />
+                <ColorPicker label="Vurğu Rəngi" value={parsedClassic.accentColor} onChange={(v) => updateClassicField('accentColor', v)} />
+                <ColorPicker label="Arxa Fon" value={parsedClassic.backgroundColor} onChange={(v) => updateClassicField('backgroundColor', v)} />
               </div>
             </>
           )}
@@ -421,11 +565,11 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
           {preset.engine === 'spatial3d' && parsedSpatial && (
             <>
               <div>
-                <label className="block text-[#8b949e] mb-1.5">3D Səhnə Tipi</label>
+                <label className="block text-[var(--text-muted)] mb-1">3D Səhnə</label>
                 <select
                   value={parsedSpatial.scene}
                   onChange={(e) => updateSpatialField('scene', e.target.value as SpatialSceneMode)}
-                  className="w-full bg-[#090c12] border border-[#232b38] rounded-lg px-3 py-2 text-[#e6edf3]"
+                  className="w-full bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-2 text-[var(--text-primary)]"
                 >
                   <option value="terrain-mesh">3D Audio Terrain Mesh</option>
                   <option value="warp-tunnel">3D Hyperdrive Beat Tunnel</option>
@@ -433,294 +577,124 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
                   <option value="cymatic-grid">3D Cymatic Wave Matrix</option>
                 </select>
               </div>
+              <ParamSlider label="Sıxlıq" value={parsedSpatial.density} min={10} max={48} step={2} onChange={(v) => updateSpatialField('density', v)} />
+              <ParamSlider label="Sürət" value={parsedSpatial.speed} min={0.2} max={3.5} step={0.1} onChange={(v) => updateSpatialField('speed', v)} />
+              <ParamSlider label="Audio Reaktivlik" value={parsedSpatial.reactivity} min={0.3} max={3.0} step={0.05} onChange={(v) => updateSpatialField('reactivity', v)} />
+              <ParamSlider label="Kamera FOV" value={parsedSpatial.fov} min={200} max={700} step={10} onChange={(v) => updateSpatialField('fov', v)} />
+              <ParamSlider label="Hissəcik ölçüsü" value={parsedSpatial.particleSize} min={1} max={7} step={0.2} onChange={(v) => updateSpatialField('particleSize', v)} />
+              <ParamSlider label="Bloom parıltısı" value={parsedSpatial.bloom} min={0} max={28} step={1} onChange={(v) => updateSpatialField('bloom', v)} />
 
-              <SliderRow
-                label="Sıxlıq (Density)"
-                value={parsedSpatial.density}
-                min={10}
-                max={48}
-                step={2}
-                onChange={(v) => updateSpatialField('density', v)}
-              />
-              <SliderRow
-                label="Sürət (Speed)"
-                value={parsedSpatial.speed}
-                min={0.2}
-                max={3.5}
-                step={0.1}
-                onChange={(v) => updateSpatialField('speed', v)}
-              />
-              <SliderRow
-                label="Reaktivlik"
-                value={parsedSpatial.reactivity}
-                min={0.3}
-                max={3.0}
-                step={0.05}
-                onChange={(v) => updateSpatialField('reactivity', v)}
-              />
-              <SliderRow
-                label="Kamera FOV"
-                value={parsedSpatial.fov}
-                min={200}
-                max={700}
-                step={10}
-                onChange={(v) => updateSpatialField('fov', v)}
-              />
-              <SliderRow
-                label="Hissəcik ölçüsü"
-                value={parsedSpatial.particleSize}
-                min={1}
-                max={7}
-                step={0.2}
-                onChange={(v) => updateSpatialField('particleSize', v)}
-              />
-              <SliderRow
-                label="Bloom parıltısı"
-                value={parsedSpatial.bloom}
-                min={0}
-                max={28}
-                step={1}
-                onChange={(v) => updateSpatialField('bloom', v)}
-              />
-
-              <label className="flex items-center justify-between bg-[#11161f] border border-[#232b38] rounded-lg px-3 py-2.5 cursor-pointer">
+              <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 cursor-pointer">
                 <span>Karkas xətləri (Wireframe)</span>
                 <input
                   type="checkbox"
                   checked={parsedSpatial.wireframe}
                   onChange={(e) => updateSpatialField('wireframe', e.target.checked)}
-                  className="accent-[#f0883e]"
+                  className="accent-[var(--accent)]"
                 />
               </label>
 
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                <ColorField
-                  label="Əsas Rəng"
-                  value={parsedSpatial.primaryColor}
-                  onChange={(v) => updateSpatialField('primaryColor', v)}
-                />
-                <ColorField
-                  label="İkinci Rəng"
-                  value={parsedSpatial.secondaryColor}
-                  onChange={(v) => updateSpatialField('secondaryColor', v)}
-                />
-                <ColorField
-                  label="Arxa Fon"
-                  value={parsedSpatial.backgroundColor}
-                  onChange={(v) => updateSpatialField('backgroundColor', v)}
-                />
+              <div className="grid grid-cols-2 gap-2.5">
+                <ColorPicker label="Əsas Rəng" value={parsedSpatial.primaryColor} onChange={(v) => updateSpatialField('primaryColor', v)} />
+                <ColorPicker label="İkinci Rəng" value={parsedSpatial.secondaryColor} onChange={(v) => updateSpatialField('secondaryColor', v)} />
+                <ColorPicker label="Arxa Fon" value={parsedSpatial.backgroundColor} onChange={(v) => updateSpatialField('backgroundColor', v)} />
               </div>
             </>
           )}
 
-          {preset.engine === 'milkdrop' && (
-            <>
-              {parsedMilkBaseVals ? (
-                <div className="space-y-3">
-                  <p className="text-[#8b949e]">
-                    MilkDrop <code className="font-mono-code text-[#38bdf8]">baseVals</code> parametrləri real vaxtda JSON koduna yazılır:
-                  </p>
-                  <SliderRow
-                    label="Zoom"
-                    value={Number(parsedMilkBaseVals.zoom ?? 1)}
-                    min={0.9}
-                    max={1.15}
-                    step={0.005}
-                    onChange={(v) => updateMilkBaseVal('zoom', v)}
-                  />
-                  <SliderRow
-                    label="Fırlanma (rot)"
-                    value={Number(parsedMilkBaseVals.rot ?? 0)}
-                    min={-0.15}
-                    max={0.15}
-                    step={0.005}
-                    onChange={(v) => updateMilkBaseVal('rot', v)}
-                  />
-                  <SliderRow
-                    label="Sönmə (decay)"
-                    value={Number(parsedMilkBaseVals.decay ?? 0.98)}
-                    min={0.85}
-                    max={1.0}
-                    step={0.002}
-                    onChange={(v) => updateMilkBaseVal('decay', v)}
-                  />
-                  <SliderRow
-                    label="Gamma (gammaadj)"
-                    value={Number(parsedMilkBaseVals.gammaadj ?? 1.5)}
-                    min={0.5}
-                    max={3.0}
-                    step={0.05}
-                    onChange={(v) => updateMilkBaseVal('gammaadj', v)}
-                  />
-                  <SliderRow
-                    label="Warp"
-                    value={Number(parsedMilkBaseVals.warp ?? 0.01)}
-                    min={0}
-                    max={1.5}
-                    step={0.02}
-                    onChange={(v) => updateMilkBaseVal('warp', v)}
-                  />
-                  <SliderRow
-                    label="Dalğa miqyası (wavescale)"
-                    value={Number(parsedMilkBaseVals.wavescale ?? 1)}
-                    min={0.1}
-                    max={4.0}
-                    step={0.05}
-                    onChange={(v) => updateMilkBaseVal('wavescale', v)}
-                  />
-                  <SliderRow
-                    label="Dalğa şəffaflığı (wave_a)"
-                    value={Number(parsedMilkBaseVals.wave_a ?? 1)}
-                    min={0}
-                    max={2.0}
-                    step={0.05}
-                    onChange={(v) => updateMilkBaseVal('wave_a', v)}
-                  />
-                </div>
-              ) : (
-                <div className="bg-[#11161f] border border-[#232b38] rounded-lg p-3.5 text-[#c9d1d9] space-y-2">
-                  <p className="font-semibold text-[#f0f6fc]">.milk INI Redaktoru Aktivdir</p>
-                  <p className="text-[#8b949e]">
-                    Bu preset orijinal Winamp/MilkDrop <code className="font-mono-code text-[#38bdf8]">[preset00]</code> INI sintaksisi ilə yazılıb. Kod sekmesində <code className="font-mono-code">zoom=</code>, <code className="font-mono-code">rot=</code>, <code className="font-mono-code">per_frame_1=</code> sətirlərini birbaşa redaktə edə bilərsiniz.
-                  </p>
-                </div>
-              )}
-            </>
+          {preset.engine === 'milkdrop' && milkParams && (
+            <div className="space-y-3">
+              <p className="text-[var(--text-muted)]">
+                MilkDrop parametrləri ({isIni ? '.milk INI' : 'Butterchurn JSON'}) birbaşa yenilənir:
+              </p>
+              <ParamSlider label="Zoom" value={milkParams.zoom} min={0.9} max={1.15} step={0.005} onChange={(v) => updateMilkParam('zoom', 'zoom', v)} />
+              <ParamSlider label="Fırlanma (rot)" value={milkParams.rot} min={-0.15} max={0.15} step={0.005} onChange={(v) => updateMilkParam('rot', 'rot', v)} />
+              <ParamSlider label="Sönmə (decay)" value={milkParams.decay} min={0.85} max={1.0} step={0.002} onChange={(v) => updateMilkParam('decay', 'fDecay', v)} />
+              <ParamSlider label="Gamma" value={milkParams.gamma} min={0.5} max={3.0} step={0.05} onChange={(v) => updateMilkParam('gammaadj', 'fGammaAdj', v)} />
+              <ParamSlider label="Warp" value={milkParams.warp} min={0} max={1.5} step={0.02} onChange={(v) => updateMilkParam('warp', 'warp', v)} />
+              <ParamSlider label="Dalğa Miqyası" value={milkParams.waveScale} min={0.1} max={4.0} step={0.05} onChange={(v) => updateMilkParam('wavescale', 'fWaveScale', v)} />
+              <ParamSlider label="Dalğa Şəffaflığı" value={milkParams.waveAlpha} min={0} max={2.0} step={0.05} onChange={(v) => updateMilkParam('wave_a', 'fWaveAlpha', v)} />
+              <ParamSlider label="Video Echo Zoom" value={milkParams.echoZoom} min={0.5} max={2.0} step={0.02} onChange={(v) => updateMilkParam('videoechozoom', 'fVideoEchoZoom', v)} />
+              <ParamSlider label="Video Echo Alpha" value={milkParams.echoAlpha} min={0} max={1.0} step={0.02} onChange={(v) => updateMilkParam('videoechoalpha', 'fVideoEchoAlpha', v)} />
+            </div>
           )}
 
           {(preset.engine === 'glsl' || preset.engine === 'script') && (
-            <div className="bg-[#11161f] border border-[#232b38] rounded-lg p-4 space-y-3 text-[#c9d1d9]">
-              <h3 className="font-display font-semibold text-[#f0f6fc]">
-                {preset.engine === 'glsl'
-                  ? 'GLSL Audio Uniformları'
-                  : 'JavaScript Audio Dəyişənləri'}
-              </h3>
-              {preset.engine === 'glsl' ? (
-                <ul className="font-mono-code text-[11px] space-y-1.5 text-[#8b949e]">
-                  <li><span className="text-[#38bdf8]">uniform vec3 iResolution</span> — Kanvas ölçüsü (px)</li>
-                  <li><span className="text-[#38bdf8]">uniform float iTime</span> — Keçən vaxt (saniyə)</li>
-                  <li><span className="text-[#38bdf8]">uniform float iBass / iMid / iTreble</span> — Tezlik enerjisi (0..1)</li>
-                  <li><span className="text-[#38bdf8]">uniform float iBeat</span> — Zərbə impulsu (0..1)</li>
-                  <li><span className="text-[#38bdf8]">uniform sampler2D iChannel0</span> — Sətir 0.25: FFT · Sətir 0.75: Dalğa</li>
-                </ul>
-              ) : (
-                <ul className="font-mono-code text-[11px] space-y-1.5 text-[#8b949e]">
-                  <li><span className="text-[#38bdf8]">audio.frequencyData</span> — Uint8Array (0..255 FFT)</li>
-                  <li><span className="text-[#38bdf8]">audio.timeDomainData</span> — Uint8Array (Dalğa forması)</li>
-                  <li><span className="text-[#38bdf8]">audio.bass / mid / treble</span> — Zolaq enerjisi (0..1)</li>
-                  <li><span className="text-[#38bdf8]">audio.beat / audio.bpm</span> — Zərbə və temp</li>
-                  <li><span className="text-[#38bdf8]">size.width / size.height</span> — Kanvas ölçüləri</li>
-                </ul>
-              )}
+            <div className="space-y-3">
+              <p className="text-[var(--text-muted)]">
+                Hazır audio-reaktiv kod bloklarını redaktora əlavə edin:
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {preset.engine === 'glsl' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        insertSnippet('// Bas zərbəsi ilə rəng parıltısı\n// col += vec3(0.1, 0.8, 0.5) * iBeat * 0.4;')
+                      }
+                      className="px-2.5 py-1.5 rounded bg-[var(--bg-input)] border border-[var(--border-subtle)] hover:border-[var(--accent)]"
+                    >
+                      + iBeat Parıltısı
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        insertSnippet('// FFT spektr oxunuşu\n// float fftVal = texture(iChannel0, vec2(uv.x, 0.25)).r;')
+                      }
+                      className="px-2.5 py-1.5 rounded bg-[var(--bg-input)] border border-[var(--border-subtle)] hover:border-[var(--accent)]"
+                    >
+                      + FFT iChannel0
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        insertSnippet('// Zərbə zamanı ekran flaşı\n// if (audio.beat) { ctx.fillStyle = "rgba(16,185,129,0.12)"; ctx.fillRect(0,0,size.width,size.height); }')
+                      }
+                      className="px-2.5 py-1.5 rounded bg-[var(--bg-input)] border border-[var(--border-subtle)] hover:border-[var(--accent)]"
+                    >
+                      + Beat Flaş Bloku
+                    </button>
+                  </>
+                )}
+              </div>
+              <div className="bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg p-3 space-y-1 text-[11px] text-[var(--text-secondary)]">
+                {preset.engine === 'glsl' ? (
+                  <>
+                    <div><strong className="text-[var(--accent)]">iResolution</strong>: Kanvas ölçüsü (vec3)</div>
+                    <div><strong className="text-[var(--accent)]">iTime / iBass / iMid / iTreble / iBeat</strong>: float</div>
+                    <div><strong className="text-[var(--accent)]">iChannel0</strong>: FFT (y=0.25) & Dalğa (y=0.75)</div>
+                  </>
+                ) : (
+                  <>
+                    <div><strong className="text-[var(--accent)]">audio.frequencyData / timeDomainData</strong>: Uint8Array</div>
+                    <div><strong className="text-[var(--accent)]">audio.bass / mid / treble / beat / bpm</strong></div>
+                    <div><strong className="text-[var(--accent)]">size.width / size.height</strong></div>
+                  </>
+                )}
+              </div>
             </div>
           )}
         </div>
       )}
-
-      {tab === 'io' && (
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept=".milk,.json,.glsl,.frag,.fs,.shader,.js,.vis,.ini,.txt,.avs,.dll"
-            className="hidden"
-            onChange={(e) => {
-              if (e.target.files && e.target.files.length > 0) {
-                onImportFiles(e.target.files);
-              }
-              e.target.value = '';
-            }}
-          />
-
-          <div className="bg-[#11161f] border border-[#232b38] rounded-xl p-4 space-y-3">
-            <h3 className="font-display text-sm font-semibold text-[#f0f6fc]">
-              Vizualizasiya Faylı İmport Et
-            </h3>
-            <p className="text-[#8b949e] leading-relaxed">
-              Dəstəklənən formatlar: <code className="font-mono-code text-[#38bdf8]">.milk</code>,{' '}
-              <code className="font-mono-code text-[#38bdf8]">.json</code>,{' '}
-              <code className="font-mono-code text-[#38bdf8]">.glsl</code>,{' '}
-              <code className="font-mono-code text-[#38bdf8]">.frag</code>,{' '}
-              <code className="font-mono-code text-[#38bdf8]">.fs</code>,{' '}
-              <code className="font-mono-code text-[#38bdf8]">.js</code>,{' '}
-              <code className="font-mono-code text-[#38bdf8]">.vis</code>,{' '}
-              <code className="font-mono-code text-[#38bdf8]">.ini</code>.
-            </p>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="w-full py-2.5 px-4 rounded-lg font-semibold bg-[#f0883e] hover:bg-[#f59a58] text-[#090c12] flex items-center justify-center gap-2 transition-colors"
-            >
-              <FolderOpen className="w-4 h-4" />
-              <span>Kompüterdən Fayl Aç</span>
-            </button>
-          </div>
-
-          <div className="bg-[#11161f] border border-[#232b38] rounded-xl p-4 space-y-2.5">
-            <h3 className="font-display text-sm font-semibold text-[#f0f6fc]">
-              İxrac Et (Export)
-            </h3>
-
-            {preset.engine === 'milkdrop' ? (
-              <div className="grid grid-cols-1 gap-2">
-                <button
-                  type="button"
-                  onClick={() => onExportPreset('milk-ini')}
-                  className="w-full py-2 px-3 rounded-lg font-medium bg-[#171e29] hover:bg-[#222b3a] text-[#e6edf3] border border-[#2d3748] flex items-center justify-center gap-2"
-                >
-                  <Download className="w-4 h-4 text-[#f0883e]" />
-                  <span>Orijinal .milk (Winamp / Poweramp INI) Endir</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onExportPreset('butterchurn-json')}
-                  className="w-full py-2 px-3 rounded-lg font-medium bg-[#171e29] hover:bg-[#222b3a] text-[#e6edf3] border border-[#2d3748] flex items-center justify-center gap-2"
-                >
-                  <Download className="w-4 h-4 text-[#38bdf8]" />
-                  <span>Butterchurn .milk.json Endir</span>
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onExportPreset('native')}
-                className="w-full py-2.5 px-3 rounded-lg font-medium bg-[#171e29] hover:bg-[#222b3a] text-[#e6edf3] border border-[#2d3748] flex items-center justify-center gap-2"
-              >
-                <Download className="w-4 h-4 text-[#38bdf8]" />
-                <span>Cari Preseti Fayl Kimi Endir</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onSaveToLibrary}
-              className="w-full py-2 px-3 rounded-lg font-medium bg-[#238636] hover:bg-[#2ea043] text-white flex items-center justify-center gap-2"
-            >
-              <Save className="w-4 h-4" />
-              <span>Brauzer Kitabxanasında Saxla</span>
-            </button>
-          </div>
-        </div>
-      )}
-    </aside>
+    </div>
   );
 };
 
-interface SliderRowProps {
+const ParamSlider: React.FC<{
   label: string;
   value: number;
   min: number;
   max: number;
   step: number;
   onChange: (val: number) => void;
-}
-
-const SliderRow: React.FC<SliderRowProps> = ({ label, value, min, max, step, onChange }) => (
+}> = ({ label, value, min, max, step, onChange }) => (
   <div className="space-y-1">
-    <div className="flex justify-between text-[#c9d1d9]">
-      <span>{label}</span>
-      <span className="font-mono-code text-[#38bdf8] tabular-nums">
+    <div className="flex justify-between">
+      <span className="text-[var(--text-secondary)]">{label}</span>
+      <span className="font-semibold text-[var(--accent)] tabular-nums">
         {Number.isInteger(step) ? value : value.toFixed(2)}
       </span>
     </div>
@@ -736,15 +710,13 @@ const SliderRow: React.FC<SliderRowProps> = ({ label, value, min, max, step, onC
   </div>
 );
 
-interface ColorFieldProps {
+const ColorPicker: React.FC<{
   label: string;
   value: string;
   onChange: (val: string) => void;
-}
-
-const ColorField: React.FC<ColorFieldProps> = ({ label, value, onChange }) => (
-  <label className="flex items-center justify-between bg-[#11161f] border border-[#232b38] rounded-lg px-2.5 py-1.5 cursor-pointer">
-    <span className="text-[#c9d1d9] truncate">{label}</span>
+}> = ({ label, value, onChange }) => (
+  <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 cursor-pointer">
+    <span className="text-[var(--text-secondary)] truncate">{label}</span>
     <input
       type="color"
       value={value}

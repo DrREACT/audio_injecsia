@@ -1,4 +1,4 @@
-import type { VideoExportSettings } from '../types/visualizer';
+import type { VideoAspectRatio, VideoExportSettings } from '../types/visualizer';
 
 export interface VideoExportResult {
   blob: Blob;
@@ -6,6 +6,74 @@ export interface VideoExportResult {
   extension: string;
   durationMs: number;
 }
+
+export interface ResolutionOption {
+  label: string;
+  width: number;
+  height: number;
+}
+
+export const VIDEO_ASPECT_RATIOS: {
+  id: VideoAspectRatio;
+  label: string;
+  resolutions: ResolutionOption[];
+}[] = [
+  {
+    id: 'canvas',
+    label: 'Default Kanvas Ölçüsü',
+    resolutions: [],
+  },
+  {
+    id: '16:9',
+    label: '16:9 (Geniş Ekran / YouTube)',
+    resolutions: [
+      { label: '1280 × 720 (HD)', width: 1280, height: 720 },
+      { label: '1920 × 1080 (Full HD)', width: 1920, height: 1080 },
+      { label: '2560 × 1440 (2K QHD)', width: 2560, height: 1440 },
+    ],
+  },
+  {
+    id: '9:16',
+    label: '9:16 (Şaquli / Reels / Shorts)',
+    resolutions: [
+      { label: '720 × 1280 (HD Vertical)', width: 720, height: 1280 },
+      { label: '1080 × 1920 (Full HD Vertical)', width: 1080, height: 1920 },
+    ],
+  },
+  {
+    id: '1:1',
+    label: '1:1 (Kvadrat)',
+    resolutions: [
+      { label: '720 × 720', width: 720, height: 720 },
+      { label: '1080 × 1080', width: 1080, height: 1080 },
+    ],
+  },
+  {
+    id: '4:3',
+    label: '4:3 (Klassik Winamp / TV)',
+    resolutions: [
+      { label: '800 × 600', width: 800, height: 600 },
+      { label: '1024 × 768', width: 1024, height: 768 },
+      { label: '1440 × 1080', width: 1440, height: 1080 },
+    ],
+  },
+  {
+    id: '21:9',
+    label: '21:9 (Ultrawide Kino)',
+    resolutions: [
+      { label: '1680 × 720', width: 1680, height: 720 },
+      { label: '2560 × 1080', width: 2560, height: 1080 },
+    ],
+  },
+  {
+    id: '4:5',
+    label: '4:5 (Portret Post)',
+    resolutions: [
+      { label: '864 × 1080', width: 864, height: 1080 },
+      { label: '1080 × 1350', width: 1080, height: 1350 },
+    ],
+  },
+];
 
 export function getSupportedVideoMimeTypes(): { label: string; mimeType: string; ext: string }[] {
   const candidates = [
@@ -20,7 +88,7 @@ export function getSupportedVideoMimeTypes(): { label: string; mimeType: string;
   return candidates.filter((c) => MediaRecorder.isTypeSupported(c.mimeType));
 }
 
-export function resolveMimeType(pref: VideoExportSettings['formatPreference']): {
+export function resolveMimeType(pref: string): {
   mimeType: string;
   extension: string;
 } {
@@ -29,17 +97,9 @@ export function resolveMimeType(pref: VideoExportSettings['formatPreference']): 
     throw new Error('Bu brauzerdə MediaRecorder video yazma dəstəklənmir.');
   }
 
-  if (pref === 'webm-vp9') {
-    const match = supported.find((s) => s.mimeType.includes('vp9'));
-    if (match) return { mimeType: match.mimeType, extension: match.ext };
-  }
-  if (pref === 'webm-vp8') {
-    const match = supported.find((s) => s.mimeType.includes('vp8'));
-    if (match) return { mimeType: match.mimeType, extension: match.ext };
-  }
-  if (pref === 'mp4') {
-    const match = supported.find((s) => s.mimeType.startsWith('video/mp4'));
-    if (match) return { mimeType: match.mimeType, extension: match.ext };
+  if (pref && pref !== 'auto') {
+    const exact = supported.find((s) => s.mimeType === pref);
+    if (exact) return { mimeType: exact.mimeType, extension: exact.ext };
   }
 
   return { mimeType: supported[0].mimeType, extension: supported[0].ext };
@@ -75,9 +135,9 @@ export class VideoExporter {
 
     let captureTarget = sourceCanvas;
 
-    if (settings.resolution !== 'canvas') {
-      const targetW = settings.resolution === '1080p' ? 1920 : 1280;
-      const targetH = settings.resolution === '1080p' ? 1080 : 720;
+    if (settings.aspectRatio !== 'canvas' && settings.width > 0 && settings.height > 0) {
+      const targetW = settings.width;
+      const targetH = settings.height;
       const offscreen = document.createElement('canvas');
       offscreen.width = targetW;
       offscreen.height = targetH;

@@ -1,93 +1,84 @@
 import React from 'react';
-import { Eye, Film, FolderPlus, HelpCircle, Music2 } from 'lucide-react';
-import type { PlayerMode } from '../types/visualizer';
+import { HelpCircle, Moon, Sun } from 'lucide-react';
+import type { AppSection, ThemeMode } from '../types/visualizer';
 
 interface TopBarProps {
-  mode: PlayerMode;
-  onChangeMode: (mode: PlayerMode) => void;
-  onOpenAudioPicker: () => void;
+  section: AppSection;
+  theme: ThemeMode;
+  onChangeSection: (section: AppSection) => void;
+  onToggleTheme: () => void;
   onOpenInfo: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
-  mode,
-  onChangeMode,
-  onOpenAudioPicker,
+  section,
+  theme,
+  onChangeSection,
+  onToggleTheme,
   onOpenInfo,
 }) => {
   return (
-    <header className="h-14 shrink-0 border-b border-[#232b38] bg-[#11161f] px-4 lg:px-6 flex items-center justify-between gap-8">
-      {/* Zone 1: Brand Wordmark */}
-      <div className="flex items-center shrink-0">
-        <span className="font-display text-lg font-bold tracking-tight text-[#f0f6fc] whitespace-nowrap">
-          AuraVis Studio
+    <header className="h-12 sm:h-13 shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-4 z-40">
+      {/* Zone 1: Brand Wordmark + 2 Section Tabs (audio, vizual) */}
+      <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+        <span className="font-bold tracking-tight text-xs sm:text-base lg:text-lg text-[var(--text-primary)] whitespace-nowrap truncate">
+          Audio INJECSIA
         </span>
+
+        <nav
+          aria-label="Əsas bölmələr"
+          className="flex items-center gap-0.5 sm:gap-1 bg-[var(--bg-canvas)] p-0.5 sm:p-1 rounded-lg border border-[var(--border-subtle)] shrink-0"
+        >
+          <button
+            type="button"
+            onClick={() => onChangeSection('audio')}
+            className={`px-2 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
+              section === 'audio'
+                ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            audio
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onChangeSection('vizual')}
+            className={`px-2 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
+              section === 'vizual'
+                ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            vizual
+          </button>
+        </nav>
       </div>
 
-      {/* Zone 2: Clean Single-Line Navigation Modes */}
-      <nav
-        aria-label="İş rejimi"
-        className="flex items-center gap-1 bg-[#090c12] p-1 rounded-lg border border-[#232b38]"
-      >
+      {/* Zone 2: Theme Toggle (Night/Day) + Icon-only Info */}
+      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
         <button
           type="button"
-          onClick={() => onChangeMode('player')}
-          className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
-            mode === 'player'
-              ? 'bg-[#171e29] text-[#f0f6fc] border border-[#2d3748]'
-              : 'text-[#8b949e] hover:text-[#e6edf3]'
-          }`}
+          onClick={onToggleTheme}
+          aria-label={theme === 'dark' ? 'Gündüz rejiminə keç' : 'Gecə rejiminə keç'}
+          title={theme === 'dark' ? 'Gündüz rejimi' : 'Gecə rejimi'}
+          className="p-1.5 sm:p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] border border-[var(--border-subtle)] transition-colors"
         >
-          <Music2 className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Audio Pleyer</span>
+          {theme === 'dark' ? (
+            <Sun className="w-4 h-4" aria-hidden="true" />
+          ) : (
+            <Moon className="w-4 h-4" aria-hidden="true" />
+          )}
         </button>
 
-        <button
-          type="button"
-          onClick={() => onChangeMode('studio')}
-          className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
-            mode === 'studio'
-              ? 'bg-[#f0883e] text-[#090c12] font-semibold'
-              : 'text-[#8b949e] hover:text-[#e6edf3]'
-          }`}
-        >
-          <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Görüntü (Studiyası)</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onChangeMode('theater')}
-          className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
-            mode === 'theater'
-              ? 'bg-[#38bdf8] text-[#090c12] font-semibold'
-              : 'text-[#8b949e] hover:text-[#e6edf3]'
-          }`}
-        >
-          <Film className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Video Ekranı</span>
-        </button>
-      </nav>
-
-      {/* Zone 3: Primary Action + Help */}
-      <div className="flex items-center gap-2 shrink-0">
         <button
           type="button"
           onClick={onOpenInfo}
-          aria-label="İstifadə qaydaları və dəstəklənən formatlar"
-          className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#c9d1d9] hover:text-[#f0f6fc] hover:bg-[#171e29] border border-[#232b38] transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
+          aria-label="Məlumat və qaydalar"
+          title="Məlumat"
+          className="p-1.5 sm:p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] border border-[var(--border-subtle)] transition-colors"
         >
-          <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
-          <span className="hidden sm:inline">Formatlar & İnfo</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenAudioPicker}
-          className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#f0883e] hover:bg-[#f59a58] text-[#090c12] transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
-        >
-          <FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Audio Yüklə</span>
+          <HelpCircle className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
     </header>

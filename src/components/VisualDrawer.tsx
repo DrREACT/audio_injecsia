@@ -1,0 +1,103 @@
+import React, { useRef, useState } from 'react';
+import { Code2, Eye, GripHorizontal, Video, X } from 'lucide-react';
+import type { VisualSubPanel } from '../types/visualizer';
+
+interface VisualDrawerProps {
+  activePanel: Exclude<VisualSubPanel, null>;
+  onSelectPanel: (panel: Exclude<VisualSubPanel, null>) => void;
+  onClose: () => void;
+  children: React.ReactNode;
+}
+
+export const VisualDrawer: React.FC<VisualDrawerProps> = ({
+  activePanel,
+  onSelectPanel,
+  onClose,
+  children,
+}) => {
+  // Mobile bottom-sheet height in vh (resizable via top-border drag handle)
+  const [mobileHeightVh, setMobileHeightVh] = useState(52);
+  const dragStartRef = useRef<{ y: number; startVh: number } | null>(null);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragStartRef.current = { y: e.clientY, startVh: mobileHeightVh };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragStartRef.current) return;
+    const dy = dragStartRef.current.y - e.clientY;
+    const deltaVh = (dy / Math.max(300, window.innerHeight)) * 100;
+    const nextVh = Math.max(24, Math.min(82, dragStartRef.current.startVh + deltaVh));
+    setMobileHeightVh(nextVh);
+  };
+
+  const handlePointerUp = () => {
+    dragStartRef.current = null;
+  };
+
+  return (
+    <aside
+      aria-label="Vizualizasiya menyu paneli"
+      style={{ '--mobile-drawer-h': `${mobileHeightVh}vh` } as React.CSSProperties}
+      className="fixed md:static bottom-14 sm:bottom-16 left-0 right-0 md:bottom-auto md:left-auto md:right-auto z-30 h-[var(--mobile-drawer-h)] md:h-full w-full md:w-[370px] lg:w-[430px] shrink-0 bg-[var(--bg-surface)] border-t md:border-t-0 md:border-l border-[var(--border-subtle)] flex flex-col shadow-2xl md:shadow-none"
+    >
+      {/* Mobile Draggable Top-Border Resize Handle */}
+      <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Panel hündürlüyünü dəyişmək üçün sürüşdürün"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        className="md:hidden h-5 shrink-0 flex items-center justify-center cursor-ns-resize touch-none bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] select-none"
+      >
+        <GripHorizontal className="w-5 h-3.5 text-[var(--text-muted)]" />
+      </div>
+
+      {/* Drawer Header Tabs + Explicit Close Button (NO outside-click close!) */}
+      <div className="px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1 bg-[var(--bg-input)] p-0.5 rounded-lg border border-[var(--border-subtle)] min-w-0 overflow-x-auto">
+          {(
+            [
+              { id: 'editor', label: 'Redaktor', icon: Code2 },
+              { id: 'browser', label: 'Vizualizasiya', icon: Eye },
+              { id: 'video', label: 'Video Çək', icon: Video },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = activePanel === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectPanel(item.id)}
+                className={`px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1 whitespace-nowrap transition-colors ${
+                  active
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Paneli bağla"
+          className="p-1.5 rounded-lg bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] shrink-0"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Active Sub-panel Body */}
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">{children}</div>
+    </aside>
+  );
+};
