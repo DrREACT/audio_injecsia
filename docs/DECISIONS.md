@@ -1,12 +1,12 @@
 # Kritik Texniki Qərarlar (DECISIONS)
 
-1. **Vahid Konteynerdə Dinamik Accent & Tema (Tailwind v4 `@custom-variant dark` + CSS Variables):**  
-   `html.dark` sinfi ilə Gecə/Gündüz fonları, kök konteynerdə `data-accent="cyan|emerald|orange"` atributu ilə isə bütün komponentlərdə sinxron dinamik vurğu rəngi təmin edildi.
-2. **Ayrı WebGL və Canvas2D `<canvas>` Kontekst İzolyasiyası:**  
-   `VisualizerViewport.tsx` daxilində `<canvas key={contextGroup}>` istifadə olunaraq WebGL2 və 2D kontekst toqquşması istisna edildi.
-3. **Real 16/32/64-band EQ & Tam DSP Audio Qrafı:**  
-   `5Hz–20kHz` diapazonu loqarifmik paylanır; Hər hazır preset 16, 32 və 64 zolaq üçün kosinus interpolyasiyası ilə hesablanır. Bütün EQ/Mixer effektləri `analysisBus` node-dan əvvəl yerləşir ki, həm vizualizasiya, həm də video yazılması EQ/DSP təsirini real əks etdirsin.
-4. **Düzəldilmiş Spektral-Flux BPM Detektoru:**  
-   Aşağı/orta tezliklərdə (`20Hz–320Hz`) müsbət spektral dəyişim (`spectralFlux`), adaptiv orta/standart kənarlaşma həddi və 65–175 BPM pəncərə qatlanması (half/double-time folding) ilə canlı BPM hesablanır.
-5. **Sabit Alt Panel + Müstəqil Visual Drawer:**  
-   `VisualDrawer` klik-xaric bağlanma hadisəsi olmadan yalnız özünün `X` düyməsi ilə bağlanır; mobil cihazda üst sərhədi `PointerEvent` ilə dartılıb hündürlüyü tənzimlənə bilir.
+1. **Audio Keyfiyyəti və Ekran Kilidi Stabilliyi (Bit-Şəffaf DSP Bypass + `playback` Latency):**  
+   Köhnə V2 versiyada `latencyHint` standart (`interactive`), Kompressor/Limiter daimi açıq (`-18dB`), `ConvolverNode` + `DelayNode` miks 0 olanda belə daimi qoşulu idi və 5–15Hz yüksək-Q biquad filtrləri IEEE-754 kəsmə təhrifi yaradırdı. V3-də `latencyHint: 'playback'`, EQ flat/bypass olduqda tam bypass, Kompressor/Limiter default bağlı (`false`), Reverb/Delay yalnız `mix > 0` olduqda zəncirə qoşulur, aşağı tezlik biquadları `>=16Hz` və yumşaq Q ilə stabilləşdirilib, `analysisBus` üzərindən çıxış (`speakerGain`) analizator nodunun içindən keçmədən paralel verilir. Həmçinin `MediaSession` API və `visibilitychange` bərpası əlavə edilib.
+2. **Real-Vaxt Tonallıq (Dual-Delay Hann-Windowed Pitch Shifter):**  
+   `HTMLAudioElement.playbackRate` və `preservesPitch` ilə Temp müstəqil tənzimlənir; Tonallıq (`±12` yarımton + `±50` sent) isə AudioEngine daxilində iki fazaca sürüşdürülmüş LFO modulyasiyalı gecikmə xətti və üçbucaqlı crossfade pəncərəsi ilə sıfır əlavə kitabxanasız real vaxtda işləyir (`0 ST / 0 ct` olduqda tam bypass).
+3. **Default Audio Qovluğunun Avtomatik Tanınması:**  
+   `vite.config.ts` içindəki `default-audio-manifest` plagini dev/preview-də `/api/default-audio` vasitəsilə `public/audio/` qovluğunu dinamik skan edir, production build-də isə `dist/audio/manifest.json` yaradır.
+4. **Tam Tab İzolyasiyası (`crossTabPlayback: false` default):**  
+   `App.tsx`-də `onEnded`, `handlePrevTrack` və `handleNextTrack` trekləri `crossTabPlayback === false` olduqda yalnız aktiv trekin aid olduğu `sourceTab` (`default` və ya `user`) daxilində seçir.
+5. **Sıfır Native Browser Dropdown (`CustomSelect`) + IndexedDB:**  
+   Bütün native `<select>` elementləri portallaşdırılmış `CustomSelect` ilə əvəzlənib; istifadəçinin yüklədiyi audio fayl blobları `IndexedDB`-də, bütün UI/DSP ayarları isə `localStorage`-də saxlanılır.

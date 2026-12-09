@@ -1,12 +1,15 @@
 # Dəyişikliklər Tarixçəsi (CHANGELOG)
 
+## [3.0.0] — 2026-12-09 (Audio INJECSIA V3)
+- **Alt Panel & Marquee Zolağı (`FixedBottomBar.tsx`):** Menyu düyməsi ləğv edildi, bölmə elementləri ikon-düymə şəklində alt panelə yerləşdirildi, trek adı alt panelin üst sərhədinin üzərindəki nazik marquee zolağına daşındı.
+- **Vizualizasiya İdarələri (`VisualizerViewport.tsx`):** Sağ aşağı küncdə 4 düymə (REC, Ekran şəkli, HUD gizlət/göstər, Tam Ekran) yerləşdirildi və HUD vəziyyəti yaddaşa bağlandı.
+- **Ekvalazer (`EqualizerPanel.tsx`, `eqPresets.ts`):** Dairəvi `RotaryKnob`-lar, tam-hündürlüklü `VerticalFader` matrisi və 72 hazır preset əlavə edildi.
+- **Audio Keyfiyyəti & Pro Mikşer (`AudioEngine.ts`, `MixerPanel.tsx`):** `latencyHint: 'playback'`, bit-şəffaf bypass-lar, real-vaxt Pitch Shifter (`±12 ST` / `±50 ct`), Temp/preservesPitch, DJ Sweep Filtr, Sub/Clarity, Kanal Marşrutu/Faza, Peak dBFS, toggle Kompressor/Limiter, 8 Mikşer preseti və `MediaSession` dəstəyi əlavə edildi.
+- **Avto-Kəşf & Tab İzolyasiyası (`vite.config.ts`, `LibraryPanel.tsx`, `trackStorage.ts`, `App.tsx`):** `public/audio/` avtomatik skanı, `Default` ↔ `İstifadəçi` tab izolyasiyası (`crossTabPlayback: false` default) + `Tab Keçidi` düyməsi, IndexedDB fayl yaddaşı, tam ayar persistensiyası və hər bölmədə `Sıfırla` düyməsi əlavə edildi.
+- **Xüsusi Açılan Menyular (`CustomSelect.tsx`):** Bütün native `<select>` elementləri sıfırlandı.
+
 ## [2.0.0] — 2026-12-09 (Audio INJECSIA V2)
-- **Brend & Tema:** Proyekt adı `Audio INJECSIA`, şrift `Exo 2`, Gecə/Gündüz rejimi, dinamik Cyan (`audio`) / Emerald (`vizual`) / Orange (`REC` aktiv) rəng sistemi.
-- **Üst & Alt Panellər:** 2 bölməli `TopBar` (yalnız ikonlu İnfo, Audio Yüklə çıxarıldı) və `FixedBottomBar` (marquee animasiyalı mahnı adı, tab keçidi, menyu dropdown/inline).
-- **Audio Mühərriki & DSP:** `AudioEngine.ts` 16/32/64-band `5Hz–20kHz` EQ, Stereo L/R VU metrlər, Mid/Side Stereo Genişlik, 3-Band DJ İzolyator, Reverb, Stereo Delay, Kompressor, Limiter, ətraflı Sintezator/Mikrofon və spektral-flux BPM detektoru ilə yeniləndi.
-- **Audio Panelləri:** `EqualizerPanel` (36 hazır + fərdi preset), `MixerPanel`, `LibraryPanel` (Default `public/audio/*.wav` + İstifadəçi fayl/qovluq/URL), `ExtrasPanel`.
-- **Vizual Drawer & Video:** `VisualDrawer` (mobildə ölçüsü dartıla bilən alt panel, masaüstündə yan panel), `PresetEditorPanel` (Yeni/Dəyiş/Yeni kimi saxla/Canlı vs Tətbiq et), `VisualBrowserPanel` (avtokeçid `>=10s`, trek, random/ardıcıl), `VideoRecorderPanel` (tam aspect ratio + dinamik resolution + bitrate).
-- **Təmizlik:** Köhnə `AudioPlayerWorkspace.tsx` silindi, `VisualizerViewport.tsx` V2 overlay tələbinə uyğun sadələşdirildi.
+- `Audio INJECSIA` brendi, `Exo 2` şrifti, 2 bölməli `TopBar`, `VisualDrawer`, 16/32/64-band EQ, DSP Mikşer və Video Çək studiyası.
 
 ## [1.0.0] — 2026-12-08
 - İlkin `AuraVis Studio` multi-mühərrikli audio vizualizator və video ixracı versiyası.

@@ -1,6 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Code2, Eye, GripHorizontal, Video, X } from 'lucide-react';
 import type { VisualSubPanel } from '../types/visualizer';
+
+const STORAGE_DRAWER_VH_KEY = 'injecsia_drawer_vh_v2';
 
 interface VisualDrawerProps {
   activePanel: Exclude<VisualSubPanel, null>;
@@ -15,8 +17,23 @@ export const VisualDrawer: React.FC<VisualDrawerProps> = ({
   onClose,
   children,
 }) => {
-  // Mobile bottom-sheet height in vh (resizable via top-border drag handle)
-  const [mobileHeightVh, setMobileHeightVh] = useState(52);
+  const [mobileHeightVh, setMobileHeightVh] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem(STORAGE_DRAWER_VH_KEY));
+      return Number.isFinite(saved) && saved >= 24 && saved <= 80 ? saved : 50;
+    } catch {
+      return 50;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_DRAWER_VH_KEY, String(Math.round(mobileHeightVh)));
+    } catch {
+      // ignore
+    }
+  }, [mobileHeightVh]);
+
   const dragStartRef = useRef<{ y: number; startVh: number } | null>(null);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -28,7 +45,7 @@ export const VisualDrawer: React.FC<VisualDrawerProps> = ({
     if (!dragStartRef.current) return;
     const dy = dragStartRef.current.y - e.clientY;
     const deltaVh = (dy / Math.max(300, window.innerHeight)) * 100;
-    const nextVh = Math.max(24, Math.min(82, dragStartRef.current.startVh + deltaVh));
+    const nextVh = Math.max(24, Math.min(78, dragStartRef.current.startVh + deltaVh));
     setMobileHeightVh(nextVh);
   };
 
@@ -40,7 +57,7 @@ export const VisualDrawer: React.FC<VisualDrawerProps> = ({
     <aside
       aria-label="Vizualizasiya menyu paneli"
       style={{ '--mobile-drawer-h': `${mobileHeightVh}vh` } as React.CSSProperties}
-      className="fixed md:static bottom-14 sm:bottom-16 left-0 right-0 md:bottom-auto md:left-auto md:right-auto z-30 h-[var(--mobile-drawer-h)] md:h-full w-full md:w-[370px] lg:w-[430px] shrink-0 bg-[var(--bg-surface)] border-t md:border-t-0 md:border-l border-[var(--border-subtle)] flex flex-col shadow-2xl md:shadow-none"
+      className="fixed md:static bottom-[72px] sm:bottom-[80px] left-0 right-0 md:bottom-auto md:left-auto md:right-auto z-30 h-[var(--mobile-drawer-h)] md:h-full w-full md:w-[370px] lg:w-[430px] shrink-0 bg-[var(--bg-surface)] border-t md:border-t-0 md:border-l border-[var(--border-subtle)] flex flex-col shadow-2xl md:shadow-none"
     >
       {/* Mobile Draggable Top-Border Resize Handle */}
       <div

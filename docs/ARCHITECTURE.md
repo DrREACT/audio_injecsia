@@ -1,20 +1,21 @@
 # Arxitektura və Real Fayl Strukturu (ARCHITECTURE)
 
 ## 1. Real Fayl Strukturu
-- `public/audio/` — Default proyekt audio trekləri (`neon_pulse_124bpm.wav`, `deep_horizon_100bpm.wav`, `cyber_break_136bpm.wav`)
-- `src/types/visualizer.ts` — Bütün V2 domen tipləri (`AppSection`, `EqPresetItem`, `MixerState`, `SynthSettings`, `MicSettings`, `VideoExportSettings`, `AutoCycleSettings`, `AudioTrack` və s.)
-- `src/audio/eqPresets.ts` — `5Hz–20kHz` loqarifmik tezlik generatoru və 36 hazır 16/32/64-band EQ preseti
-- `src/audio/AudioEngine.ts` — Tam Web Audio DSP zənciri, L/R kanal analizi, spektral-flux BPM detektoru, Groove sintezator, mikrofon idarəsi
-- `src/engines/` — 5 vizualizasiya mühərriki:
-  - `MilkDropEngine.ts` (WebGL2 + `butterchurn` + `milkdrop-preset-converter`)
-  - `GlslShaderEngine.ts` (WebGL2 GLSL fragment shader + `iChannel0` audio tekstura)
-  - `ClassicSpectrumEngine.ts` (Winamp / AIMP / jetAudio / Poweramp / X-Y)
-  - `Spatial3DEngine.ts` (3D proyeksiyalı Terrain, Tunel, Kürə, Matrix)
-  - `ScriptedCanvasEngine.ts` (Canlı JS kanvas skriptləri)
-- `src/presets/` — `builtinPresets.ts` (113 preset), `formatParser.ts` (import/export + binar fayl yoxlaması)
-- `src/video/VideoExporter.ts` — `MediaRecorder` + offscreen aspect-ratio/resolution skeylinq + audio miks
+- `vite.config.ts` — `scanPublicAudioDir()` + `default-audio-manifest` plagini: dev/preview zamanı `/api/default-audio` dinamik siyahısı, build zamanı `dist/audio/manifest.json` generasiyası.
+- `public/audio/` — Default proyekt audio qovluğu (istənilən əl ilə əlavə olunan `.mp3/.wav/.ogg/.flac/.m4a/.aac/.opus/.webm` faylı avtomatik kəşf edilir).
+- `src/types/visualizer.ts` — Bütün V3 domen tipləri (`ChannelRoutingMode`, `MixerState`, `AudioAnalysisFrame` `peakDbL/R`, `EqPresetItem` və s.).
+- `src/audio/eqPresets.ts` — `5Hz–20kHz` loqarifmik tezlik generatoru və 72 hazır 16/32/64-band EQ preseti.
+- `src/audio/trackStorage.ts` — İstifadəçinin yüklədiyi audio fayl bloblarını sessiyalararası qoruyan IndexedDB qatı (`audio_injecsia_library_v2`).
+- `src/audio/AudioEngine.ts` — `latencyHint: 'playback'` əsaslı tam Web Audio DSP zənciri, true-bypass keçidləri, Dual-Delay Hann Pitch Shifter, DJ LPF/HPF filtr, Sub/Clarity enhancer, Kanal Marşrutu + Faza İnvert, toggle edilə bilən Kompressor/Limiter, paralel `analysisBus` analizi, spektral-flux BPM detektoru, Groove sintezator və mikrofon idarəsi.
+- `src/engines/` — 5 vizualizasiya mühərriki (`MilkDropEngine.ts`, `GlslShaderEngine.ts`, `ClassicSpectrumEngine.ts`, `Spatial3DEngine.ts`, `ScriptedCanvasEngine.ts`).
+- `src/presets/` — `builtinPresets.ts` (113 preset), `formatParser.ts` (import/export + binar fayl yoxlaması).
+- `src/video/VideoExporter.ts` — `MediaRecorder` + offscreen aspect-ratio/resolution skeylinq + audio miks.
+- `src/components/ui/`:
+  - `CustomSelect.tsx` — Portal-əsaslı, tema-sinxron, axtarışlı açılan menyu (0 native `<select>`).
+  - `RotaryKnob.tsx` — SVG dairəvi potansiometr (pointer sürüşdürmə, wheel, klaviatura, ikiqat kliklə sıfırlama).
+  - `VerticalFader.tsx` — Ekran ölçüsünə görə tam dartılan responsive şaquli EQ slayderi.
 - `src/components/`:
   - `TopBar.tsx`, `FixedBottomBar.tsx`, `InfoModal.tsx`
   - `EqualizerPanel.tsx`, `MixerPanel.tsx`, `LibraryPanel.tsx`, `ExtrasPanel.tsx`
   - `VisualizerViewport.tsx`, `VisualDrawer.tsx`, `PresetEditorPanel.tsx`, `VisualBrowserPanel.tsx`, `VideoRecorderPanel.tsx`
-- `src/App.tsx` — V2 vəziyyət idarəetməsi, `data-accent` (cyan/emerald/orange), Gecə/Gündüz rejimi, localStorage saxlanması
+- `src/App.tsx` — V3 vəziyyət idarəetməsi, `localStorage` + IndexedDB persistensiya, `/api/default-audio` kəşfi, Tab-izolyasiyalı pleylist oxutma, `MediaSession` + `visibilitychange` bərpası.

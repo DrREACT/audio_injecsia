@@ -6,16 +6,26 @@ import {
   DEFAULT_SYNTH_SETTINGS,
 } from './audio/AudioEngine';
 import { BUILTIN_EQ_PRESETS, getPresetBandsForCount } from './audio/eqPresets';
+import {
+  loadUserFileTracksFromDb,
+  removeUserFileTrackFromDb,
+  saveUserFileTrackToDb,
+} from './audio/trackStorage';
 import { EqualizerPanel } from './components/EqualizerPanel';
 import { ExtrasPanel } from './components/ExtrasPanel';
 import { FixedBottomBar } from './components/FixedBottomBar';
 import { InfoModal } from './components/InfoModal';
-import { LibraryPanel, type LibraryTab } from './components/LibraryPanel';
-import { MixerPanel } from './components/MixerPanel';
+import {
+  LibraryPanel,
+  type LibraryFilterPreset,
+  type LibrarySortOption,
+  type LibraryTab,
+} from './components/LibraryPanel';
+import { MIXER_PRESETS, MixerPanel } from './components/MixerPanel';
 import { PresetEditorPanel } from './components/PresetEditorPanel';
 import { TopBar } from './components/TopBar';
 import { VideoRecorderPanel } from './components/VideoRecorderPanel';
-import { VisualBrowserPanel } from './components/VisualBrowserPanel';
+import { VisualBrowserPanel, type VisualSortBy } from './components/VisualBrowserPanel';
 import { VisualDrawer } from './components/VisualDrawer';
 import { VisualizerViewport } from './components/VisualizerViewport';
 import { buildBuiltinPresets } from './presets/builtinPresets';
@@ -50,12 +60,30 @@ const STORAGE_THEME_KEY = 'injecsia_theme_v2';
 const STORAGE_CUSTOM_PRESETS_KEY = 'injecsia_custom_presets_v2';
 const STORAGE_FAVORITES_KEY = 'injecsia_favorite_presets_v2';
 const STORAGE_CUSTOM_EQ_KEY = 'injecsia_custom_eq_v2';
+const STORAGE_USER_URLS_KEY = 'injecsia_user_urls_v3';
+const STORAGE_APP_SETTINGS_KEY = 'injecsia_app_settings_v3';
 
 const AUDIO_EXTENSIONS = ['.mp3', '.wav', '.ogg', '.flac', '.m4a', '.aac', '.opus', '.webm'];
 
-const DEFAULT_PROJECT_TRACKS: AudioTrack[] = [
+const DEFAULT_VIDEO_SETTINGS: VideoExportSettings = {
+  fps: 30,
+  aspectRatio: 'canvas',
+  width: 1280,
+  height: 720,
+  videoBitsPerSecond: 8_000_000,
+  formatPreference: 'auto',
+};
+
+const DEFAULT_AUTOCYCLE_SETTINGS: AutoCycleSettings = {
+  enabled: false,
+  trigger: 'time',
+  intervalSec: 15,
+  order: 'sequential',
+};
+
+const FALLBACK_DEFAULT_TRACKS: AudioTrack[] = [
   {
-    id: 'def-neon-pulse',
+    id: 'def-neon_pulse_124bpm.wav',
     title: 'Neon Pulse (124 BPM)',
     artist: 'Audio INJECSIA Default',
     duration: 0,
@@ -65,7 +93,7 @@ const DEFAULT_PROJECT_TRACKS: AudioTrack[] = [
     addedAt: 1,
   },
   {
-    id: 'def-deep-horizon',
+    id: 'def-deep_horizon_100bpm.wav',
     title: 'Deep Horizon (100 BPM)',
     artist: 'Audio INJECSIA Default',
     duration: 0,
@@ -75,7 +103,7 @@ const DEFAULT_PROJECT_TRACKS: AudioTrack[] = [
     addedAt: 2,
   },
   {
-    id: 'def-cyber-break',
+    id: 'def-cyber_break_136bpm.wav',
     title: 'Cyber Break (136 BPM)',
     artist: 'Audio INJECSIA Default',
     duration: 0,
@@ -85,6 +113,64 @@ const DEFAULT_PROJECT_TRACKS: AudioTrack[] = [
     addedAt: 3,
   },
 ];
+
+interface DefaultAudioManifestItem {
+  fileName: string;
+  title: string;
+  url: string;
+  fileSize?: number;
+}
+
+interface PersistedAppSettings {
+  section?: AppSection;
+  activeAudioPanel?: AudioSubPanel;
+  activeVisualPanel?: VisualSubPanel;
+  libraryTab?: LibraryTab;
+  activePresetId?: string;
+  liveAutoApply?: boolean;
+  autoCycle?: AutoCycleSettings;
+  visualEngineFilter?: EngineId | 'all';
+  visualSortBy?: VisualSortBy;
+  videoSettings?: VideoExportSettings;
+  repeatMode?: RepeatMode;
+  shuffle?: boolean;
+  crossTabPlayback?: boolean;
+  librarySortBy?: LibrarySortOption;
+  libraryFilterLayout?: LibraryFilterPreset;
+  eqBandCount?: EqBandCount;
+  activeEqPresetId?: string;
+  eqGains?: number[];
+  eqPreamp?: number;
+  eqLowGain?: number;
+  eqHighGain?: number;
+  eqBypass?: boolean;
+  mixer?: Partial<MixerState>;
+  activeMixerPresetId?: string;
+  synthSettings?: Partial<SynthSettings>;
+  micSettings?: Partial<MicSettings>;
+}
+
+function loadPersistedSettings(): PersistedAppSettings {
+  try {
+    const raw = localStorage.getItem(STORAGE_APP_SETTINGS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as PersistedAppSettings;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function loadSavedUserUrlTracks(): AudioTrack[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_USER_URLS_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw) as AudioTrack[];
+    return Array.isArray(arr) ? arr.filter((t) => t && t.origin === 'url') : [];
+  } catch {
+    return [];
+  }
+}
 
 function isAudioFile(file: File): boolean {
   if (file.type.startsWith('audio/')) return true;
@@ -148,6 +234,17 @@ function resampleCurve(values: number[], targetLen: number): number[] {
     out.push(Math.round(val * 10) / 10);
   }
   return out;
+}
+
+function syncPreservesPitch(el: HTMLAudioElement, enabled: boolean): void {
+  const ext = el as HTMLAudioElement & {
+    preservesPitch?: boolean;
+    webkitPreservesPitch?: boolean;
+    mozPreservesPitch?: boolean;
+  };
+  if ('preservesPitch' in ext) ext.preservesPitch = enabled;
+  if ('webkitPreservesPitch' in ext) ext.webkitPreservesPitch = enabled;
+  if ('mozPreservesPitch' in ext) ext.mozPreservesPitch = enabled;
 }
 
 function buildStarterTemplate(kind: EngineId | 'milk-ini'): {
@@ -289,6 +386,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 }
 
 export default function App() {
+  const initialSettings = useMemo(() => loadPersistedSettings(), []);
+
   const audioEngineRef = useRef<AudioEngine | null>(null);
   if (!audioEngineRef.current) {
     audioEngineRef.current = new AudioEngine();
@@ -301,10 +400,18 @@ export default function App() {
 
   // Theme & Global Section Navigation
   const [theme, setTheme] = useState<ThemeMode>(loadTheme);
-  const [section, setSection] = useState<AppSection>('audio');
-  const [activeAudioPanel, setActiveAudioPanel] = useState<AudioSubPanel>(null);
-  const [activeVisualPanel, setActiveVisualPanel] = useState<VisualSubPanel>(null);
-  const [libraryTab, setLibraryTab] = useState<LibraryTab>('default');
+  const [section, setSection] = useState<AppSection>(() =>
+    initialSettings.section === 'vizual' ? 'vizual' : 'audio'
+  );
+  const [activeAudioPanel, setActiveAudioPanel] = useState<AudioSubPanel>(
+    () => initialSettings.activeAudioPanel ?? null
+  );
+  const [activeVisualPanel, setActiveVisualPanel] = useState<VisualSubPanel>(
+    () => initialSettings.activeVisualPanel ?? null
+  );
+  const [libraryTab, setLibraryTab] = useState<LibraryTab>(() =>
+    initialSettings.libraryTab === 'user' ? 'user' : 'default'
+  );
   const [showInfoModal, setShowInfoModal] = useState(false);
 
   // Visualization Presets & Editor
@@ -320,72 +427,134 @@ export default function App() {
     }
     return Array.from(mergedMap.values());
   });
-  const [activePresetId, setActivePresetId] = useState<string>(() => presets[0]?.id || '');
+  const [activePresetId, setActivePresetId] = useState<string>(() => {
+    const candidate = initialSettings.activePresetId;
+    if (candidate && presets.some((p) => p.id === candidate)) {
+      return candidate;
+    }
+    return presets[0]?.id || '';
+  });
   const activePreset = useMemo(
     () => presets.find((p) => p.id === activePresetId) ?? presets[0],
     [presets, activePresetId]
   );
 
   const [editorCode, setEditorCode] = useState<string>(() => activePreset?.code ?? '');
-  const [liveAutoApply, setLiveAutoApply] = useState(true);
+  const [liveAutoApply, setLiveAutoApply] = useState<boolean>(
+    () => initialSettings.liveAutoApply ?? true
+  );
   const [applyTrigger, setApplyTrigger] = useState(0);
   const [diagnostic, setDiagnostic] = useState<EngineDiagnostic | null>(null);
 
-  // Auto-Cycle Settings
-  const [autoCycle, setAutoCycle] = useState<AutoCycleSettings>({
-    enabled: false,
-    trigger: 'time',
-    intervalSec: 15,
-    order: 'sequential',
-  });
+  // Browser Filters & Auto-Cycle Settings
+  const [visualEngineFilter, setVisualEngineFilter] = useState<EngineId | 'all'>(
+    () => initialSettings.visualEngineFilter ?? 'all'
+  );
+  const [visualSortBy, setVisualSortBy] = useState<VisualSortBy>(
+    () => initialSettings.visualSortBy ?? 'name-asc'
+  );
+  const [autoCycle, setAutoCycle] = useState<AutoCycleSettings>(() => ({
+    ...DEFAULT_AUTOCYCLE_SETTINGS,
+    ...(initialSettings.autoCycle ?? {}),
+  }));
 
   // Video Export Settings & Live Recording State
   const [canvasSize, setCanvasSize] = useState<{ width: number; height: number }>({
     width: 1280,
     height: 720,
   });
-  const [videoSettings, setVideoSettings] = useState<VideoExportSettings>({
-    fps: 30,
-    aspectRatio: 'canvas',
-    width: 1280,
-    height: 720,
-    videoBitsPerSecond: 8_000_000,
-    formatPreference: 'auto',
-  });
+  const [videoSettings, setVideoSettings] = useState<VideoExportSettings>(() => ({
+    ...DEFAULT_VIDEO_SETTINGS,
+    ...(initialSettings.videoSettings ?? {}),
+  }));
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
 
   // Audio Library & Playback State
-  const [tracks, setTracks] = useState<AudioTrack[]>(DEFAULT_PROJECT_TRACKS);
+  const [tracks, setTracks] = useState<AudioTrack[]>(() => [
+    ...FALLBACK_DEFAULT_TRACKS,
+    ...loadSavedUserUrlTracks(),
+  ]);
   const [activeTrackId, setActiveTrackId] = useState<string | null>(
-    DEFAULT_PROJECT_TRACKS[0]?.id ?? null
+    FALLBACK_DEFAULT_TRACKS[0]?.id ?? null
   );
   const [audioSource, setAudioSource] = useState<AudioSourceKind>('file');
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [repeatMode, setRepeatMode] = useState<RepeatMode>('all');
-  const [shuffle, setShuffle] = useState(false);
+  const [repeatMode, setRepeatMode] = useState<RepeatMode>(
+    () => initialSettings.repeatMode ?? 'all'
+  );
+  const [shuffle, setShuffle] = useState<boolean>(() => initialSettings.shuffle ?? false);
+  const [crossTabPlayback, setCrossTabPlayback] = useState<boolean>(
+    () => initialSettings.crossTabPlayback ?? false
+  );
+  const [librarySortBy, setLibrarySortBy] = useState<LibrarySortOption>(
+    () => initialSettings.librarySortBy ?? 'added'
+  );
+  const [libraryFilterLayout, setLibraryFilterLayout] = useState<LibraryFilterPreset>(
+    () => initialSettings.libraryFilterLayout ?? 'all'
+  );
 
-  // Equalizer State (default 32 bands, 5Hz–20kHz, 36+ presets + custom)
-  const [eqBandCount, setEqBandCount] = useState<EqBandCount>(32);
+  // Equalizer State (default 32 bands, 5Hz–20kHz, 72+ presets + custom)
+  const [eqBandCount, setEqBandCount] = useState<EqBandCount>(() => {
+    const bc = initialSettings.eqBandCount;
+    return bc === 16 || bc === 32 || bc === 64 ? bc : 32;
+  });
   const [customEqPresets, setCustomEqPresets] = useState<EqPresetItem[]>(loadSavedCustomEqPresets);
   const allEqPresets = useMemo(
     () => [...customEqPresets, ...BUILTIN_EQ_PRESETS],
     [customEqPresets]
   );
-  const [activeEqPresetId, setActiveEqPresetId] = useState<string>(BUILTIN_EQ_PRESETS[0].id);
-  const [eqGains, setEqGains] = useState<number[]>(() => [...BUILTIN_EQ_PRESETS[0].bands32]);
-  const [eqPreamp, setEqPreamp] = useState(0);
-  const [eqLowGain, setEqLowGain] = useState(0);
-  const [eqHighGain, setEqHighGain] = useState(0);
-  const [eqBypass, setEqBypass] = useState(false);
+  const [activeEqPresetId, setActiveEqPresetId] = useState<string>(
+    () => initialSettings.activeEqPresetId ?? BUILTIN_EQ_PRESETS[0].id
+  );
+  const [eqGains, setEqGains] = useState<number[]>(() => {
+    const targetCount: EqBandCount =
+      initialSettings.eqBandCount === 16 ||
+      initialSettings.eqBandCount === 32 ||
+      initialSettings.eqBandCount === 64
+        ? initialSettings.eqBandCount
+        : 32;
+    if (Array.isArray(initialSettings.eqGains) && initialSettings.eqGains.length > 0) {
+      return initialSettings.eqGains.length === targetCount
+        ? [...initialSettings.eqGains]
+        : resampleCurve(initialSettings.eqGains, targetCount);
+    }
+    return getPresetBandsForCount(BUILTIN_EQ_PRESETS[0], targetCount);
+  });
+  const [eqPreamp, setEqPreamp] = useState<number>(() => initialSettings.eqPreamp ?? 0);
+  const [eqLowGain, setEqLowGain] = useState<number>(() => initialSettings.eqLowGain ?? 0);
+  const [eqHighGain, setEqHighGain] = useState<number>(() => initialSettings.eqHighGain ?? 0);
+  const [eqBypass, setEqBypass] = useState<boolean>(() => initialSettings.eqBypass ?? false);
 
   // Mixer & Extras State
-  const [mixer, setMixer] = useState<MixerState>({ ...DEFAULT_MIXER_STATE });
-  const [vuMeter, setVuMeter] = useState<{ left: number; right: number }>({ left: 0, right: 0 });
-  const [synthSettings, setSynthSettings] = useState<SynthSettings>({ ...DEFAULT_SYNTH_SETTINGS });
-  const [micSettings, setMicSettings] = useState<MicSettings>({ ...DEFAULT_MIC_SETTINGS });
+  const [mixer, setMixer] = useState<MixerState>(() => ({
+    ...DEFAULT_MIXER_STATE,
+    ...(initialSettings.mixer ?? {}),
+  }));
+  const [activeMixerPresetId, setActiveMixerPresetId] = useState<string>(
+    () => initialSettings.activeMixerPresetId ?? MIXER_PRESETS[0].id
+  );
+  const [vuMeter, setVuMeter] = useState<{
+    left: number;
+    right: number;
+    peakDbL: number;
+    peakDbR: number;
+  }>({
+    left: 0,
+    right: 0,
+    peakDbL: -60,
+    peakDbR: -60,
+  });
+  const [synthSettings, setSynthSettings] = useState<SynthSettings>(() => ({
+    ...DEFAULT_SYNTH_SETTINGS,
+    ...(initialSettings.synthSettings ?? {}),
+  }));
+  const [micSettings, setMicSettings] = useState<MicSettings>(() => ({
+    ...DEFAULT_MIC_SETTINGS,
+    ...(initialSettings.micSettings ?? {}),
+  }));
 
   // Notifications
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -399,6 +568,148 @@ export default function App() {
     },
     []
   );
+
+  // Auto-discover files in public/audio via Vite middleware or static manifest
+  const refreshDefaultAudioFolder = useCallback(
+    async (showFeedback = false) => {
+      try {
+        let res = await fetch('/api/default-audio', { cache: 'no-store' });
+        if (!res.ok) {
+          res = await fetch('/audio/manifest.json', { cache: 'no-store' });
+        }
+        if (!res.ok) return;
+        const data = (await res.json()) as DefaultAudioManifestItem[];
+        if (!Array.isArray(data)) return;
+
+        const discovered: AudioTrack[] = data.map((item, idx) => ({
+          id: `def-${item.fileName}`,
+          title: item.title,
+          artist: 'Audio INJECSIA Default',
+          duration: 0,
+          url: item.url,
+          sourceTab: 'default',
+          origin: 'default',
+          addedAt: idx + 1,
+          fileSize: item.fileSize,
+          mimeType: item.fileName.split('.').pop()?.toUpperCase(),
+        }));
+
+        setTracks((prev) => {
+          const prevDurByUrl = new Map<string, number>();
+          for (const t of prev) {
+            if (t.duration > 0) prevDurByUrl.set(t.url, t.duration);
+          }
+          const userTracks = prev.filter((t) => t.sourceTab === 'user');
+          const hydratedDefaults = discovered.map((t) => ({
+            ...t,
+            duration: prevDurByUrl.get(t.url) ?? 0,
+          }));
+          return [...hydratedDefaults, ...userTracks];
+        });
+
+        setActiveTrackId((currId) => {
+          if (!currId && discovered.length > 0) return discovered[0].id;
+          return currId;
+        });
+
+        if (showFeedback) {
+          notify(`Default qovluğu yeniləndi: ${discovered.length} trek tapıldı.`, 'success');
+        }
+      } catch {
+        if (showFeedback) {
+          notify('Default qovluğu oxuna bilmədi.', 'warning');
+        }
+      }
+    },
+    [notify]
+  );
+
+  // On mount: discover default folder files + hydrate stored user file blobs from IndexedDB
+  useEffect(() => {
+    void refreshDefaultAudioFolder(false);
+    void loadUserFileTracksFromDb().then((storedFiles) => {
+      if (storedFiles.length === 0) return;
+      setTracks((prev) => {
+        const existingIds = new Set(prev.map((t) => t.id));
+        const uniqueStored = storedFiles.filter((t) => !existingIds.has(t.id));
+        return uniqueStored.length > 0 ? [...prev, ...uniqueStored] : prev;
+      });
+    });
+  }, [refreshDefaultAudioFolder]);
+
+  // Persist user URL tracks in localStorage
+  useEffect(() => {
+    try {
+      const urlTracks = tracks.filter((t) => t.sourceTab === 'user' && t.origin === 'url');
+      localStorage.setItem(STORAGE_USER_URLS_KEY, JSON.stringify(urlTracks));
+    } catch {
+      // ignore storage quota
+    }
+  }, [tracks]);
+
+  // Persist all user settings to localStorage whenever modified
+  useEffect(() => {
+    const payload: PersistedAppSettings = {
+      section,
+      activeAudioPanel,
+      activeVisualPanel,
+      libraryTab,
+      activePresetId,
+      liveAutoApply,
+      autoCycle,
+      visualEngineFilter,
+      visualSortBy,
+      videoSettings,
+      repeatMode,
+      shuffle,
+      crossTabPlayback,
+      librarySortBy,
+      libraryFilterLayout,
+      eqBandCount,
+      activeEqPresetId,
+      eqGains,
+      eqPreamp,
+      eqLowGain,
+      eqHighGain,
+      eqBypass,
+      mixer,
+      activeMixerPresetId,
+      synthSettings,
+      micSettings,
+    };
+    try {
+      localStorage.setItem(STORAGE_APP_SETTINGS_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore storage quota
+    }
+  }, [
+    section,
+    activeAudioPanel,
+    activeVisualPanel,
+    libraryTab,
+    activePresetId,
+    liveAutoApply,
+    autoCycle,
+    visualEngineFilter,
+    visualSortBy,
+    videoSettings,
+    repeatMode,
+    shuffle,
+    crossTabPlayback,
+    librarySortBy,
+    libraryFilterLayout,
+    eqBandCount,
+    activeEqPresetId,
+    eqGains,
+    eqPreamp,
+    eqLowGain,
+    eqHighGain,
+    eqBypass,
+    mixer,
+    activeMixerPresetId,
+    synthSettings,
+    micSettings,
+  ]);
 
   // Sync HTML dark class & persist theme
   useEffect(() => {
@@ -415,15 +726,16 @@ export default function App() {
     audioEngine.setEqConfiguration(eqBandCount, eqGains, eqPreamp, eqLowGain, eqHighGain, eqBypass);
   }, [audioEngine, eqBandCount, eqGains, eqPreamp, eqLowGain, eqHighGain, eqBypass]);
 
-  // Sync Mixer DSP & PlaybackRate
+  // Sync Mixer DSP, PlaybackRate & preservesPitch
   useEffect(() => {
     audioEngine.updateMixer(mixer);
     if (audioElRef.current) {
       audioElRef.current.playbackRate = mixer.playbackRate;
+      syncPreservesPitch(audioElRef.current, mixer.preservesPitch);
     }
   }, [audioEngine, mixer]);
 
-  // Keep VU meters live when Mixer panel is open (since VisualizerViewport is unmounted then)
+  // Keep VU & Peak dBFS meters live when Mixer panel is open
   useEffect(() => {
     if (section !== 'audio' || activeAudioPanel !== 'mixer') return;
     let rafId = 0;
@@ -434,13 +746,33 @@ export default function App() {
         const delta = (now - lastUpdate) / 1000;
         lastUpdate = now;
         const frame = audioEngine.sampleFrame((now - start) / 1000, delta);
-        setVuMeter({ left: frame.vuLeft, right: frame.vuRight });
+        setVuMeter({
+          left: frame.vuLeft,
+          right: frame.vuRight,
+          peakDbL: frame.peakDbL,
+          peakDbR: frame.peakDbR,
+        });
       }
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
   }, [audioEngine, section, activeAudioPanel]);
+
+  // Screen lock / background tab AudioContext resilience
+  useEffect(() => {
+    const handleVisibilityOrFocus = () => {
+      if (isPlaying) {
+        void audioEngine.resumeContext();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+    };
+  }, [audioEngine, isPlaying]);
 
   // Sync Auto-apply editor code
   useEffect(() => {
@@ -495,14 +827,19 @@ export default function App() {
     }
   }, [activeTrackId, autoCycle.enabled, autoCycle.trigger, autoCycle.order, isPlaying, advancePreset]);
 
-  // Active Track helper
-  const activeTrackIndex = useMemo(
-    () => tracks.findIndex((t) => t.id === activeTrackId),
+  // Active Track & Cross-Tab Isolation Scope
+  const activeTrack = useMemo(
+    () => tracks.find((t) => t.id === activeTrackId) ?? null,
     [tracks, activeTrackId]
   );
-  const activeTrack = activeTrackIndex >= 0 ? tracks[activeTrackIndex] : null;
 
-  // Persistent <audio> event bindings + Crossfade envelope
+  const playbackScopeTracks = useMemo(() => {
+    if (crossTabPlayback) return tracks;
+    const targetTab = activeTrack?.sourceTab ?? libraryTab;
+    return tracks.filter((t) => t.sourceTab === targetTab);
+  }, [tracks, crossTabPlayback, activeTrack, libraryTab]);
+
+  // Persistent <audio> event bindings + Crossfade envelope + Isolated Track Advance
   useEffect(() => {
     const el = audioElRef.current;
     if (!el) return;
@@ -512,7 +849,7 @@ export default function App() {
       const d = el.duration || 0;
       setCurrentTime(t);
 
-      // Apply smooth crossfade attenuation near track edges when crossfadeSec > 0
+      // Smooth crossfade envelope near track edges when crossfadeSec > 0
       if (mixer.crossfadeSec > 0 && Number.isFinite(d) && d > mixer.crossfadeSec * 1.2) {
         const fadeInDur = Math.min(1.8, mixer.crossfadeSec * 0.5);
         let fadeVol = 1;
@@ -543,20 +880,21 @@ export default function App() {
         void el.play();
         return;
       }
-      if (tracks.length === 0) {
+      if (playbackScopeTracks.length === 0) {
         setIsPlaying(false);
         return;
       }
-      if (shuffle && tracks.length > 1) {
-        let nextIdx = Math.floor(Math.random() * tracks.length);
-        if (nextIdx === activeTrackIndex) nextIdx = (nextIdx + 1) % tracks.length;
-        setActiveTrackId(tracks[nextIdx].id);
+      const scopeIdx = playbackScopeTracks.findIndex((t) => t.id === activeTrackId);
+      if (shuffle && playbackScopeTracks.length > 1) {
+        let nextIdx = Math.floor(Math.random() * playbackScopeTracks.length);
+        if (nextIdx === scopeIdx) nextIdx = (nextIdx + 1) % playbackScopeTracks.length;
+        setActiveTrackId(playbackScopeTracks[nextIdx].id);
         return;
       }
-      if (activeTrackIndex >= 0 && activeTrackIndex + 1 < tracks.length) {
-        setActiveTrackId(tracks[activeTrackIndex + 1].id);
+      if (scopeIdx >= 0 && scopeIdx + 1 < playbackScopeTracks.length) {
+        setActiveTrackId(playbackScopeTracks[scopeIdx + 1].id);
       } else if (repeatMode === 'all') {
-        setActiveTrackId(tracks[0].id);
+        setActiveTrackId(playbackScopeTracks[0].id);
       } else {
         setIsPlaying(false);
       }
@@ -577,9 +915,9 @@ export default function App() {
       el.removeEventListener('ended', onEnded);
       el.removeEventListener('error', onError);
     };
-  }, [activeTrackId, activeTrackIndex, tracks, repeatMode, shuffle, mixer.crossfadeSec, notify]);
+  }, [activeTrackId, playbackScopeTracks, repeatMode, shuffle, mixer.crossfadeSec, notify]);
 
-  // Sync <audio> src when activeTrackId changes
+  // Sync <audio> src when activeTrack changes
   useEffect(() => {
     const el = audioElRef.current;
     if (!el || !activeTrack || audioSource !== 'file') return;
@@ -589,6 +927,7 @@ export default function App() {
       el.crossOrigin = activeTrack.origin === 'url' ? 'anonymous' : null;
       el.src = activeTrack.url;
       el.playbackRate = mixer.playbackRate;
+      syncPreservesPitch(el, mixer.preservesPitch);
       setCurrentTime(0);
     }
     if (isPlaying) {
@@ -600,7 +939,7 @@ export default function App() {
           setIsPlaying(false);
         });
     }
-  }, [activeTrack, audioSource, isPlaying, mixer.playbackRate, audioEngine]);
+  }, [activeTrack, audioSource, isPlaying, mixer.playbackRate, mixer.preservesPitch, audioEngine]);
 
   // Dispose engines & exporters on unmount
   useEffect(() => {
@@ -657,6 +996,7 @@ export default function App() {
         el.src = activeTrack.url;
       }
       el.playbackRate = mixer.playbackRate;
+      syncPreservesPitch(el, mixer.preservesPitch);
       try {
         await el.play();
         setIsPlaying(true);
@@ -667,7 +1007,122 @@ export default function App() {
       el.pause();
       setIsPlaying(false);
     }
-  }, [audioEngine, audioSource, activeTrack, mixer.playbackRate, synthSettings, notify]);
+  }, [audioEngine, audioSource, activeTrack, mixer.playbackRate, mixer.preservesPitch, synthSettings, notify]);
+
+  const handlePlayTrack = useCallback(
+    async (trackId: string) => {
+      const track = tracks.find((t) => t.id === trackId);
+      const el = audioElRef.current;
+      if (!track || !el) return;
+
+      audioEngine.stopSynth();
+      audioEngine.stopMicrophone();
+      setAudioSource('file');
+      setActiveTrackId(track.id);
+
+      audioEngine.attachAudioElement(el);
+      await audioEngine.resumeContext();
+      el.crossOrigin = track.origin === 'url' ? 'anonymous' : null;
+      el.src = track.url;
+      el.playbackRate = mixer.playbackRate;
+      syncPreservesPitch(el, mixer.preservesPitch);
+      try {
+        await el.play();
+        setIsPlaying(true);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Trek oxudula bilmədi.', 'error');
+      }
+    },
+    [tracks, audioEngine, mixer.playbackRate, mixer.preservesPitch, notify]
+  );
+
+  const handlePrevTrack = useCallback(() => {
+    if (playbackScopeTracks.length === 0) return;
+    if (currentTime > 3 && audioElRef.current) {
+      audioElRef.current.currentTime = 0;
+      return;
+    }
+    const idx = playbackScopeTracks.findIndex((t) => t.id === activeTrackId);
+    const safeIdx = idx >= 0 ? idx : 0;
+    const prevIdx = (safeIdx - 1 + playbackScopeTracks.length) % playbackScopeTracks.length;
+    void handlePlayTrack(playbackScopeTracks[prevIdx].id);
+  }, [playbackScopeTracks, currentTime, activeTrackId, handlePlayTrack]);
+
+  const handleNextTrack = useCallback(() => {
+    if (playbackScopeTracks.length === 0) return;
+    const idx = playbackScopeTracks.findIndex((t) => t.id === activeTrackId);
+    const safeIdx = idx >= 0 ? idx : 0;
+    const nextIdx =
+      shuffle && playbackScopeTracks.length > 1
+        ? (safeIdx + 1 + Math.floor(Math.random() * (playbackScopeTracks.length - 1))) %
+          playbackScopeTracks.length
+        : (safeIdx + 1) % playbackScopeTracks.length;
+    void handlePlayTrack(playbackScopeTracks[nextIdx].id);
+  }, [playbackScopeTracks, activeTrackId, shuffle, handlePlayTrack]);
+
+  // MediaSession API for screen-lock controls & OS background audio priority
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    try {
+      if ('MediaMetadata' in window) {
+        const metaTitle =
+          audioSource === 'synth'
+            ? `Sintezator (${synthSettings.bpm} BPM)`
+            : audioSource === 'mic'
+              ? 'Canlı Mikrofon Girişi'
+              : activeTrack?.title || 'Audio INJECSIA';
+        const metaArtist =
+          audioSource === 'file' ? activeTrack?.artist || 'Audio INJECSIA' : 'Canlı Audio Mühərriki';
+        ms.metadata = new MediaMetadata({
+          title: metaTitle,
+          artist: metaArtist,
+          album: 'Audio INJECSIA',
+        });
+      }
+      ms.playbackState = isPlaying ? 'playing' : 'paused';
+    } catch {
+      // ignore unsupported MediaMetadata
+    }
+
+    const bindHandler = (
+      action: MediaSessionAction,
+      handler: MediaSessionActionHandler | null
+    ) => {
+      try {
+        ms.setActionHandler(action, handler);
+      } catch {
+        // unsupported action on this platform
+      }
+    };
+
+    bindHandler('play', () => void handleTogglePlay());
+    bindHandler('pause', () => void handleTogglePlay());
+    bindHandler('previoustrack', handlePrevTrack);
+    bindHandler('nexttrack', handleNextTrack);
+    bindHandler('seekto', (details) => {
+      if (details.seekTime !== undefined && audioElRef.current) {
+        audioElRef.current.currentTime = details.seekTime;
+        setCurrentTime(details.seekTime);
+      }
+    });
+
+    return () => {
+      bindHandler('play', null);
+      bindHandler('pause', null);
+      bindHandler('previoustrack', null);
+      bindHandler('nexttrack', null);
+      bindHandler('seekto', null);
+    };
+  }, [
+    audioSource,
+    activeTrack,
+    synthSettings.bpm,
+    isPlaying,
+    handleTogglePlay,
+    handlePrevTrack,
+    handleNextTrack,
+  ]);
 
   // Global keyboard shortcuts (Space = play/pause, V = toggle audio/vizual)
   useEffect(() => {
@@ -693,50 +1148,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [handleTogglePlay]);
 
-  const handlePlayTrack = async (trackId: string) => {
-    const track = tracks.find((t) => t.id === trackId);
-    const el = audioElRef.current;
-    if (!track || !el) return;
-
-    audioEngine.stopSynth();
-    audioEngine.stopMicrophone();
-    setAudioSource('file');
-    setActiveTrackId(track.id);
-
-    audioEngine.attachAudioElement(el);
-    await audioEngine.resumeContext();
-    el.crossOrigin = track.origin === 'url' ? 'anonymous' : null;
-    el.src = track.url;
-    el.playbackRate = mixer.playbackRate;
-    try {
-      await el.play();
-      setIsPlaying(true);
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Trek oxudula bilmədi.', 'error');
-    }
-  };
-
-  const handlePrevTrack = () => {
-    if (tracks.length === 0) return;
-    if (currentTime > 3 && audioElRef.current) {
-      audioElRef.current.currentTime = 0;
-      return;
-    }
-    const idx = activeTrackIndex >= 0 ? activeTrackIndex : 0;
-    const prevIdx = (idx - 1 + tracks.length) % tracks.length;
-    void handlePlayTrack(tracks[prevIdx].id);
-  };
-
-  const handleNextTrack = () => {
-    if (tracks.length === 0) return;
-    const idx = activeTrackIndex >= 0 ? activeTrackIndex : 0;
-    const nextIdx =
-      shuffle && tracks.length > 1
-        ? (idx + 1 + Math.floor(Math.random() * (tracks.length - 1))) % tracks.length
-        : (idx + 1) % tracks.length;
-    void handlePlayTrack(tracks[nextIdx].id);
-  };
-
   const handleSetPlayNext = (trackId: string) => {
     if (trackId === activeTrackId) return;
     setTracks((prev) => {
@@ -757,17 +1168,22 @@ export default function App() {
       const target = prev.find((t) => t.id === trackId);
       if (target && target.origin === 'file') {
         URL.revokeObjectURL(target.url);
+        void removeUserFileTrackFromDb(trackId);
       }
       const next = prev.filter((t) => t.id !== trackId);
       if (trackId === activeTrackId) {
-        if (next.length === 0) {
+        const sameTabNext = next.filter((t) =>
+          target ? t.sourceTab === target.sourceTab : true
+        );
+        const fallbackNext = sameTabNext[0] ?? next[0] ?? null;
+        if (!fallbackNext) {
           audioElRef.current?.pause();
           setIsPlaying(false);
           setCurrentTime(0);
           setDuration(0);
           setActiveTrackId(null);
         } else {
-          setActiveTrackId(next[0].id);
+          setActiveTrackId(fallbackNext.id);
         }
       }
       return next;
@@ -808,7 +1224,7 @@ export default function App() {
       for (const file of files) {
         if (isAudioFile(file)) {
           const url = URL.createObjectURL(file);
-          addedTracks.push({
+          const newTrack: AudioTrack = {
             id: `track-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             title: file.name.replace(/\.[^.]+$/, ''),
             artist: 'İstifadəçi Faylı',
@@ -819,7 +1235,9 @@ export default function App() {
             addedAt: Date.now(),
             fileSize: file.size,
             mimeType: file.type || file.name.split('.').pop()?.toUpperCase(),
-          });
+          };
+          addedTracks.push(newTrack);
+          void saveUserFileTrackToDb(newTrack, file);
           continue;
         }
 
@@ -994,6 +1412,16 @@ export default function App() {
         notify(err instanceof Error ? err.message : 'Mikrofon yenilənə bilmədi.', 'error');
       });
     }
+  };
+
+  const handleResetExtras = () => {
+    const defSynth = { ...DEFAULT_SYNTH_SETTINGS };
+    const defMic = { ...DEFAULT_MIC_SETTINGS };
+    setSynthSettings(defSynth);
+    setMicSettings(defMic);
+    audioEngine.updateSynthSettings(defSynth);
+    audioEngine.updateMicSettings(defMic);
+    notify('Sintezator və mikrofon ayarları sıfırlandı.', 'info');
   };
 
   // Visualization Preset Handlers
@@ -1178,7 +1606,7 @@ export default function App() {
   return (
     <div
       data-accent={dataAccent}
-      className="h-screen w-screen overflow-hidden flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-14 sm:pb-16"
+      className="h-screen w-screen overflow-hidden flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-[72px] sm:pb-[80px]"
     >
       <audio ref={audioElRef} preload="metadata" className="hidden" />
 
@@ -1222,7 +1650,11 @@ export default function App() {
                 onSelectPreset={handleSelectEqPreset}
                 onSaveCustomPreset={handleSaveCustomEqPreset}
                 onDeleteCustomPreset={handleDeleteCustomEqPreset}
-                onResetFlat={() => handleSelectEqPreset(BUILTIN_EQ_PRESETS[0])}
+                onResetFlat={() => {
+                  setEqBypass(false);
+                  handleSelectEqPreset(BUILTIN_EQ_PRESETS[0]);
+                  notify('Ekvalazer ilkin (Flat) vəziyyətə qaytarıldı.', 'info');
+                }}
                 onClose={() => setActiveAudioPanel(null)}
               />
             )}
@@ -1230,10 +1662,24 @@ export default function App() {
             {activeAudioPanel === 'mixer' && (
               <MixerPanel
                 mixer={mixer}
+                activeMixerPresetId={activeMixerPresetId}
                 vuLeft={vuMeter.left}
                 vuRight={vuMeter.right}
-                onUpdateMixer={(partial) => setMixer((m) => ({ ...m, ...partial }))}
-                onResetMixer={() => setMixer({ ...DEFAULT_MIXER_STATE })}
+                peakDbL={vuMeter.peakDbL}
+                peakDbR={vuMeter.peakDbR}
+                onUpdateMixer={(partial) => {
+                  setMixer((m) => ({ ...m, ...partial }));
+                  setActiveMixerPresetId('custom');
+                }}
+                onSelectMixerPreset={(presetId, values) => {
+                  setActiveMixerPresetId(presetId);
+                  setMixer({ ...DEFAULT_MIXER_STATE, ...values });
+                }}
+                onResetMixer={() => {
+                  setMixer({ ...DEFAULT_MIXER_STATE });
+                  setActiveMixerPresetId(MIXER_PRESETS[0].id);
+                  notify('Mikşer standart (Saf) vəziyyətə qaytarıldı.', 'info');
+                }}
                 onClose={() => setActiveAudioPanel(null)}
               />
             )}
@@ -1247,12 +1693,16 @@ export default function App() {
                 duration={duration}
                 shuffle={shuffle}
                 repeatMode={repeatMode}
+                crossTabPlayback={crossTabPlayback}
+                sortBy={librarySortBy}
+                filterLayout={libraryFilterLayout}
                 onChangeTab={setLibraryTab}
                 onPlayTrack={(id) => void handlePlayTrack(id)}
                 onSetPlayNext={handleSetPlayNext}
                 onRemoveTrack={handleRemoveTrack}
                 onAddFiles={(fl) => void handleIngestFiles(fl)}
                 onAddUrl={handleAddUrlTrack}
+                onRefreshDefaultFolder={() => void refreshDefaultAudioFolder(true)}
                 onSeek={(time) => {
                   if (audioElRef.current) {
                     audioElRef.current.currentTime = time;
@@ -1263,6 +1713,17 @@ export default function App() {
                 onCycleRepeat={() =>
                   setRepeatMode((r) => (r === 'off' ? 'all' : r === 'all' ? 'one' : 'off'))
                 }
+                onToggleCrossTabPlayback={() => setCrossTabPlayback((v) => !v)}
+                onChangeSortBy={setLibrarySortBy}
+                onChangeFilterLayout={setLibraryFilterLayout}
+                onResetLibrarySettings={() => {
+                  setShuffle(false);
+                  setRepeatMode('all');
+                  setCrossTabPlayback(false);
+                  setLibrarySortBy('added');
+                  setLibraryFilterLayout('all');
+                  notify('Kitabxana sıralama və oxutma ayarları sıfırlandı.', 'info');
+                }}
                 onClose={() => setActiveAudioPanel(null)}
               />
             )}
@@ -1277,6 +1738,7 @@ export default function App() {
                 onUpdateSynth={handleUpdateSynth}
                 onToggleMic={() => void handleToggleMic()}
                 onUpdateMic={handleUpdateMic}
+                onResetExtras={handleResetExtras}
                 onClose={() => setActiveAudioPanel(null)}
               />
             )}
@@ -1331,9 +1793,19 @@ export default function App() {
                     presets={presets}
                     activePresetId={activePreset.id}
                     autoCycle={autoCycle}
+                    engineFilter={visualEngineFilter}
+                    sortBy={visualSortBy}
+                    onChangeEngineFilter={setVisualEngineFilter}
+                    onChangeSortBy={setVisualSortBy}
                     onSelectPreset={handleSelectPreset}
                     onToggleFavorite={handleToggleFavorite}
                     onUpdateAutoCycle={setAutoCycle}
+                    onResetBrowser={() => {
+                      setVisualEngineFilter('all');
+                      setVisualSortBy('name-asc');
+                      setAutoCycle({ ...DEFAULT_AUTOCYCLE_SETTINGS });
+                      notify('Vizualizasiya filtrləri və avtokeçid sıfırlandı.', 'info');
+                    }}
                   />
                 )}
 
@@ -1344,6 +1816,10 @@ export default function App() {
                     isRecording={isRecording}
                     recordSeconds={recordSeconds}
                     onChangeSettings={setVideoSettings}
+                    onResetSettings={() => {
+                      setVideoSettings({ ...DEFAULT_VIDEO_SETTINGS });
+                      notify('Video çəkiliş ayarları sıfırlandı.', 'info');
+                    }}
                     onToggleRecord={() => void handleToggleRecordVideo()}
                   />
                 )}
@@ -1378,7 +1854,7 @@ export default function App() {
       {/* Toast Stack */}
       <div
         aria-live="polite"
-        className="fixed bottom-18 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none max-w-[92vw]"
+        className="fixed bottom-22 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none max-w-[92vw]"
       >
         {toasts.map((t) => (
           <div

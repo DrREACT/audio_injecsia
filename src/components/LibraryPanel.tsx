@@ -1,22 +1,26 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
   FileAudio,
   FolderOpen,
   Link2,
   ListEnd,
   Music2,
+  RefreshCw,
   Repeat,
   Repeat1,
+  RotateCcw,
   Search,
   Shuffle,
   Trash2,
   X,
 } from 'lucide-react';
+import { CustomSelect } from './ui/CustomSelect';
 import type { AudioTrack, RepeatMode } from '../types/visualizer';
 
 export type LibraryTab = 'default' | 'user';
-type SortOption = 'added' | 'name-asc' | 'name-desc' | 'dur-asc' | 'dur-desc' | 'artist';
-type FilterPreset = 'all' | 'file' | 'url' | 'short' | 'long';
+export type LibrarySortOption = 'added' | 'name-asc' | 'name-desc' | 'dur-asc' | 'dur-desc' | 'artist';
+export type LibraryFilterPreset = 'all' | 'file' | 'url' | 'short' | 'long';
 
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return '--:--';
@@ -33,15 +37,23 @@ interface LibraryPanelProps {
   duration: number;
   shuffle: boolean;
   repeatMode: RepeatMode;
+  crossTabPlayback: boolean;
+  sortBy: LibrarySortOption;
+  filterLayout: LibraryFilterPreset;
   onChangeTab: (tab: LibraryTab) => void;
   onPlayTrack: (trackId: string) => void;
   onSetPlayNext: (trackId: string) => void;
   onRemoveTrack: (trackId: string) => void;
   onAddFiles: (files: FileList) => void;
   onAddUrl: (url: string, title?: string) => void;
+  onRefreshDefaultFolder: () => void;
   onSeek: (time: number) => void;
   onToggleShuffle: () => void;
   onCycleRepeat: () => void;
+  onToggleCrossTabPlayback: () => void;
+  onChangeSortBy: (sort: LibrarySortOption) => void;
+  onChangeFilterLayout: (filter: LibraryFilterPreset) => void;
+  onResetLibrarySettings: () => void;
   onClose: () => void;
 }
 
@@ -53,20 +65,26 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   duration,
   shuffle,
   repeatMode,
+  crossTabPlayback,
+  sortBy,
+  filterLayout,
   onChangeTab,
   onPlayTrack,
   onSetPlayNext,
   onRemoveTrack,
   onAddFiles,
   onAddUrl,
+  onRefreshDefaultFolder,
   onSeek,
   onToggleShuffle,
   onCycleRepeat,
+  onToggleCrossTabPlayback,
+  onChangeSortBy,
+  onChangeFilterLayout,
+  onResetLibrarySettings,
   onClose,
 }) => {
   const [search, setSearch] = useState('');
-  const [sortBy, setSortBy] = useState<SortOption>('added');
-  const [filterLayout, setFilterLayout] = useState<FilterPreset>('all');
   const [showUrlForm, setShowUrlForm] = useState(false);
   const [urlInput, setUrlInput] = useState('');
   const [urlTitle, setUrlTitle] = useState('');
@@ -122,7 +140,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   return (
     <section
       aria-label="Musiqi Kitabxanası"
-      className="h-full flex flex-col bg-[var(--bg-canvas)] overflow-y-auto p-2 sm:p-4 lg:p-6"
+      className="h-full flex flex-col bg-[var(--bg-canvas)] overflow-y-auto p-2 sm:p-4"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
@@ -159,17 +177,17 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         }}
       />
 
-      <div className="max-w-7xl w-full mx-auto bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-3 sm:p-5 flex flex-col gap-4 flex-1 min-h-0">
-        {/* Header */}
+      <div className="max-w-[1600px] w-full mx-auto bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-3 sm:p-5 flex flex-col gap-3.5 flex-1 min-h-0">
+        {/* Header with Shuffle, Repeat, Cross-Tab Toggle, Reset, Close */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <Music2 className="w-4 h-4 text-[var(--accent)] shrink-0" />
-            <h2 className="text-sm sm:text-base font-bold text-[var(--text-primary)]">
+            <h2 className="text-sm sm:text-base font-bold text-[var(--text-primary)] truncate">
               Musiqi Kitabxanası & Pleylist
             </h2>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={onToggleShuffle}
@@ -203,6 +221,36 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               <span className="hidden sm:inline">
                 {repeatMode === 'one' ? 'Bir trek' : repeatMode === 'all' ? 'Hamısı' : 'Təkrar Yox'}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleCrossTabPlayback}
+              aria-pressed={crossTabPlayback}
+              title="Default və İstifadəçi siyahıları arasında avtomatik keçid (Açıq / Bağlı)"
+              className={`px-2.5 py-1 rounded-lg text-xs font-medium border flex items-center gap-1 ${
+                crossTabPlayback
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent font-semibold'
+                  : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
+              }`}
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">
+                {crossTabPlayback ? 'Tab Keçidi: Açıq' : 'Yalnız Cari Tab'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                onResetLibrarySettings();
+              }}
+              title="Kitabxana ayarlarını sıfırla"
+              className="px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--accent)] flex items-center gap-1"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Sıfırla</span>
             </button>
 
             <button
@@ -265,6 +313,18 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            {activeTab === 'default' && (
+              <button
+                type="button"
+                onClick={onRefreshDefaultFolder}
+                title="public/audio qovluğunu yenidən skan et"
+                className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--accent)] flex items-center gap-1.5"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-[var(--accent)]" />
+                <span>Qovluğu Yenilə</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => filePickerRef.current?.click()}
@@ -322,7 +382,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           </form>
         )}
 
-        {/* Search, Layout Preset Filter, Sort */}
+        {/* Search, CustomSelect Filter Layout, CustomSelect Sort */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
           <div className="sm:col-span-5 relative">
             <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -335,32 +395,36 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             />
           </div>
 
-          <select
-            aria-label="Hazır düzülüş filtri"
-            value={filterLayout}
-            onChange={(e) => setFilterLayout(e.target.value as FilterPreset)}
-            className="sm:col-span-4 bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-          >
-            <option value="all">Düzülüş: Hamısı</option>
-            <option value="file">Yalnız Yerli Fayllar</option>
-            <option value="url">Yalnız URL Axınları</option>
-            <option value="short">Qısa Treklər (&lt; 2 dəq)</option>
-            <option value="long">Uzun Treklər (≥ 2 dəq)</option>
-          </select>
+          <div className="sm:col-span-4">
+            <CustomSelect
+              ariaLabel="Hazır düzülüş filtri"
+              value={filterLayout}
+              options={[
+                { value: 'all', label: 'Düzülüş: Hamısı' },
+                { value: 'file', label: 'Yalnız Yerli Fayllar' },
+                { value: 'url', label: 'Yalnız URL Axınları' },
+                { value: 'short', label: 'Qısa Treklər (< 2 dəq)' },
+                { value: 'long', label: 'Uzun Treklər (≥ 2 dəq)' },
+              ]}
+              onChange={(v) => onChangeFilterLayout(v as LibraryFilterPreset)}
+            />
+          </div>
 
-          <select
-            aria-label="Çeşidləmə"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortOption)}
-            className="sm:col-span-3 bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-          >
-            <option value="added">Sıra: Əlavə olunma</option>
-            <option value="name-asc">Ad (A → Z)</option>
-            <option value="name-desc">Ad (Z → A)</option>
-            <option value="dur-asc">Müddət (Qısa → Uzun)</option>
-            <option value="dur-desc">Müddət (Uzun → Qısa)</option>
-            <option value="artist">Sənətçi</option>
-          </select>
+          <div className="sm:col-span-3">
+            <CustomSelect
+              ariaLabel="Çeşidləmə"
+              value={sortBy}
+              options={[
+                { value: 'added', label: 'Sıra: Əlavə olunma' },
+                { value: 'name-asc', label: 'Ad (A → Z)' },
+                { value: 'name-desc', label: 'Ad (Z → A)' },
+                { value: 'dur-asc', label: 'Müddət (Qısa → Uzun)' },
+                { value: 'dur-desc', label: 'Müddət (Uzun → Qısa)' },
+                { value: 'artist', label: 'Sənətçi' },
+              ]}
+              onChange={(v) => onChangeSortBy(v as LibrarySortOption)}
+            />
+          </div>
         </div>
 
         {/* Track List */}
@@ -369,7 +433,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             <div className="p-8 text-center text-xs text-[var(--text-muted)]">
               {activeTab === 'user'
                 ? 'İstifadəçi siyahısı boşdur. Yuxarıdakı düymələrlə musiqi faylı, qovluq və ya URL əlavə edin.'
-                : 'Axtarışa uyğun default trek tapılmadı.'}
+                : 'Axtarışa uyğun default trek tapılmadı. public/audio qovluğuna fayl əlavə etmisinizsə "Qovluğu Yenilə" düyməsini sıxın.'}
             </div>
           ) : (
             visibleTracks.map((track, idx) => {
@@ -378,9 +442,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 <div
                   key={track.id}
                   className={`flex items-center justify-between gap-2 px-3 py-2.5 transition-colors ${
-                    isActive
-                      ? 'bg-[var(--accent-soft)]'
-                      : 'hover:bg-[var(--bg-elevated)]'
+                    isActive ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--bg-elevated)]'
                   }`}
                 >
                   <button
@@ -402,7 +464,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                         {track.title}
                       </div>
                       <div className="text-[11px] text-[var(--text-muted)] truncate">
-                        {track.artist} · {track.origin === 'url' ? 'URL' : track.origin === 'default' ? 'Proyekt qovluğu' : 'Yerli fayl'}
+                        {track.artist} ·{' '}
+                        {track.origin === 'url'
+                          ? 'URL'
+                          : track.origin === 'default'
+                            ? 'Proyekt qovluğu'
+                            : 'Yerli fayl'}
                       </div>
                     </div>
                   </button>

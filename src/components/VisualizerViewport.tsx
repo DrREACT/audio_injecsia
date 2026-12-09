@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, Maximize2, Minimize2, Square, Video } from 'lucide-react';
+import { Camera, Eye, EyeOff, Maximize2, Minimize2, Square, Video } from 'lucide-react';
 import type { AudioEngine } from '../audio/AudioEngine';
 import { ClassicSpectrumEngine } from '../engines/ClassicSpectrumEngine';
 import { GlslShaderEngine } from '../engines/GlslShaderEngine';
@@ -11,6 +11,8 @@ import type {
   EngineDiagnostic,
   VisualizerPreset,
 } from '../types/visualizer';
+
+const STORAGE_HUD_KEY = 'injecsia_viz_hud_v2';
 
 interface VisualizerViewportProps {
   audioEngine: AudioEngine;
@@ -53,6 +55,14 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [contextLost, setContextLost] = useState(false);
+  const [showHud, setShowHud] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_HUD_KEY);
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
 
   const [telemetry, setTelemetry] = useState<AudioTelemetry>({
     bass: 0,
@@ -62,12 +72,21 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
     peak: 0,
     vuLeft: 0,
     vuRight: 0,
+    peakDbL: -60,
+    peakDbR: -60,
     beatDetected: false,
     estimatedBpm: 0,
     fps: 60,
   });
 
-  // Separate WebGL vs Canvas2D <canvas> instances to prevent getContext conflicts
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_HUD_KEY, String(showHud));
+    } catch {
+      // ignore
+    }
+  }, [showHud]);
+
   const contextGroup =
     activePreset.engine === 'milkdrop'
       ? 'milkdrop'
@@ -80,7 +99,6 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
   latestPresetRef.current = activePreset;
   latestCodeRef.current = editorCode;
 
-  // Mount & dispose active visualization engine
   useEffect(() => {
     const canvas = canvasRef.current;
     const stage = stageRef.current;
@@ -228,7 +246,6 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
     };
   }, [contextGroup, activePreset.engine, audioEngine, onDiagnostic, onCanvasReady, onCanvasResize]);
 
-  // Apply code / preset changes without recreating WebGL context
   useEffect(() => {
     const preset = activePreset;
     if (preset.engine === 'milkdrop' && milkRef.current) {
@@ -249,7 +266,6 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
     }
   }, [activePreset.id, applyTrigger, editorCode, activePreset, onDiagnostic]);
 
-  // Main animation render loop + real audio telemetry sampling
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
@@ -291,6 +307,8 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
           peak: frame.peak,
           vuLeft: frame.vuLeft,
           vuRight: frame.vuRight,
+          peakDbL: frame.peakDbL,
+          peakDbR: frame.peakDbR,
           beatDetected: frame.beat,
           estimatedBpm: frame.bpm,
           fps: displayedFps,
@@ -399,8 +417,49 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
           </div>
         )}
 
-        {/* Top-Right Canvas Action Overlay ONLY: REC, Screenshot, Fullscreen */}
-        <div className="absolute top-2 right-2 sm:top-3 sm:right-3 z-20 flex items-center gap-1 bg-black/65 backdrop-blur-md border border-white/15 rounded-lg p-1 max-w-[calc(100%-1rem)]">
+        {/* Bottom-Left Real Audio Telemetry HUD (toggleable via 4th button) */}
+        {showHud && (
+          <div className="absolute bottom-13 left-2 sm:bottom-3 sm:left-3 z-10 pointer-events-none bg-black/60 backdrop-blur-sm border border-white/15 rounded-lg px-2 sm:px-3 py-1.5 text-[10px] sm:text-[11px] text-white flex flex-wrap items-center gap-x-2.5 sm:gap-x-3.5 gap-y-1 max-w-[calc(100%-1rem)] sm:max-w-[calc(100%-15rem)]">
+            <div className="flex items-center gap-1.5">
+              <span className="text-white/70">Bas</span>
+              <div className="hidden min-[260px]:block w-8 sm:w-11 h-1.5 bg-white/15 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#f97316]"
+                  style={{ width: `${Math.min(100, Math.round(telemetry.bass * 100))}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-white/70">Orta</span>
+              <div className="hidden min-[260px]:block w-8 sm:w-11 h-1.5 bg-white/15 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#06b6d4]"
+                  style={{ width: `${Math.min(100, Math.round(telemetry.mid * 100))}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-white/70">Zil</span>
+              <div className="hidden min-[260px]:block w-8 sm:w-11 h-1.5 bg-white/15 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#10b981]"
+                  style={{ width: `${Math.min(100, Math.round(telemetry.treble * 100))}%` }}
+                />
+              </div>
+            </div>
+
+            <span className="tabular-nums font-semibold text-white">
+              {telemetry.estimatedBpm > 0 ? `${telemetry.estimatedBpm} BPM` : '-- BPM'}
+            </span>
+
+            <span className="tabular-nums text-white/75">{telemetry.fps} FPS</span>
+          </div>
+        )}
+
+        {/* Bottom-Right Canvas Action Overlay ONLY (4 Buttons: REC, Screenshot, Hide/Show Bottom HUD, Fullscreen) */}
+        <div className="absolute bottom-2 right-2 sm:bottom-3 sm:right-3 z-20 flex items-center gap-1 bg-black/65 backdrop-blur-md border border-white/15 rounded-lg p-1 max-w-[calc(100%-1rem)]">
           <button
             type="button"
             onClick={onToggleRecord}
@@ -416,13 +475,13 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
               <>
                 <Square className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current shrink-0" />
                 <span className="tabular-nums">
-                  REC {recMins}:{recSecs}
+                  {recMins}:{recSecs}
                 </span>
               </>
             ) : (
               <>
                 <Video className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                <span className="hidden min-[220px]:inline">REC</span>
+                <span className="hidden min-[260px]:inline">REC</span>
               </>
             )}
           </button>
@@ -439,6 +498,23 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
 
           <button
             type="button"
+            onClick={() => setShowHud((v) => !v)}
+            aria-label={showHud ? 'Alt göstəriciləri gizlət' : 'Alt göstəriciləri göstər'}
+            aria-pressed={showHud}
+            title={showHud ? 'Alt göstəriciləri gizlət' : 'Alt göstəriciləri göstər'}
+            className={`p-1.5 rounded-md transition-colors shrink-0 ${
+              showHud ? 'text-[var(--accent)] bg-white/10' : 'text-white/70 hover:bg-white/15'
+            }`}
+          >
+            {showHud ? (
+              <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            ) : (
+              <EyeOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={() => void toggleFullscreen()}
             aria-label={isFullscreen ? 'Tam ekrandan çıx' : 'Tam ekran'}
             title="Tam Ekran (F)"
@@ -450,45 +526,6 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
               <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             )}
           </button>
-        </div>
-
-        {/* Bottom-Left Real Audio Telemetry HUD ONLY: Bas, Orta, Zil, BPM, FPS */}
-        <div className="absolute bottom-2 left-2 sm:bottom-3 sm:left-3 z-10 pointer-events-none bg-black/60 backdrop-blur-sm border border-white/15 rounded-lg px-2 sm:px-3 py-1.5 text-[10px] sm:text-[11px] text-white flex flex-wrap items-center gap-x-2.5 sm:gap-x-3.5 gap-y-1 max-w-[calc(100%-1rem)]">
-          <div className="flex items-center gap-1.5">
-            <span className="text-white/70">Bas</span>
-            <div className="hidden min-[260px]:block w-8 sm:w-11 h-1.5 bg-white/15 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-[#f97316]"
-                style={{ width: `${Math.min(100, Math.round(telemetry.bass * 100))}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="text-white/70">Orta</span>
-            <div className="hidden min-[260px]:block w-8 sm:w-11 h-1.5 bg-white/15 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-[#06b6d4]"
-                style={{ width: `${Math.min(100, Math.round(telemetry.mid * 100))}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="text-white/70">Zil</span>
-            <div className="hidden min-[260px]:block w-8 sm:w-11 h-1.5 bg-white/15 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-[#10b981]"
-                style={{ width: `${Math.min(100, Math.round(telemetry.treble * 100))}%` }}
-              />
-            </div>
-          </div>
-
-          <span className="tabular-nums font-semibold text-white">
-            {telemetry.estimatedBpm > 0 ? `${telemetry.estimatedBpm} BPM` : '-- BPM'}
-          </span>
-
-          <span className="tabular-nums text-white/75">{telemetry.fps} FPS</span>
         </div>
       </div>
     </section>

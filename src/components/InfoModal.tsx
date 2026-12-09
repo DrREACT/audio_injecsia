@@ -39,7 +39,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({ open, onClose }) => {
               Audio INJECSIA — Bələdçi və İmkanlar
             </h2>
             <p className="text-xs text-[var(--text-muted)] mt-1">
-              5 render mühərriki · 16/32/64-band EQ · Pro Mikşer · Video İxrac Studiyası
+              5 render mühərriki · 16/32/64-band EQ (72+ preset) · Pro DSP Mikşer · Video İxrac Studiyası
             </p>
           </div>
           <button
@@ -59,10 +59,13 @@ export const InfoModal: React.FC<InfoModalProps> = ({ open, onClose }) => {
             </h3>
             <ul className="space-y-1.5 text-xs">
               <li>
-                <strong className="text-[var(--accent)]">audio (Cyan):</strong> Sabit alt paneldən Ekvalazer (16/32/64 band, 5Hz–20kHz, 36+ hazır və fərdi preset), Mikşer (Stereo VU, Balance, Stereo Genişlik, 3-Band DJ İzolyator, Kompressor, Reverb, Delay), Kitabxana (Default proyekt qovluğu + İstifadəçi siyahısı/URL/Qovluq) və Əlavə (Sintezator & Mikrofon) açılır. Aktiv bölmə yoxdursa vizualizasiya göstərilir.
+                <strong className="text-[var(--accent)]">audio (Cyan):</strong> Sabit alt paneldəki ikon düymələrdən Ekvalazer (16/32/64 band, 5Hz–20kHz, dairəvi Preamp/Low/High, 72+ hazır və fərdi preset), Pro Mikşer (Temp/Tonallıq, DJ Filtr, Sub/Clarity, Kanal Marşrutu, Kompressor/Limiter, Reverb/Delay, Pik dBFS), Kitabxana (avtomatik tanınan Default qovluğu + İstifadəçi siyahısı/URL/Qovluq, Tab Keçidi nəzarəti) və Əlavə (Sintezator & Mikrofon) açılır.
               </li>
               <li>
-                <strong className="text-[var(--accent)]">vizual (Emerald):</strong> Alt menyudan açılan paneldə (Redaktor, Vizualizasiya siyahısı & Avtokeçid, Video Çək) bütün vizualizasiya idarəetməsi yerləşir.
+                <strong className="text-[var(--accent)]">vizual (Emerald):</strong> Alt paneldəki ikonlardan Redaktor, Vizualizasiya siyahısı & Avtokeçid və Video Çək panelləri açılır. Kanvasın sağ aşağı küncündə REC, Ekran şəkli, HUD gizlətmə və Tam Ekran düymələri yerləşir.
+              </li>
+              <li>
+                <strong className="text-[var(--text-primary)]">Üst Marquee Zolağı:</strong> Sabit alt panelin üst sərhədində oxunan trekin adı sürüşür; üzərinə klik etdikdə birbaşa aktiv trekin siyahı tabına keçilir.
               </li>
               <li>
                 <strong className="text-[#f97316]">REC Aktiv (Narıncı):</strong> Video yazılması aktiv olduqda bütün proqram vurğu rəngi avtomatik narıncıya keçir.

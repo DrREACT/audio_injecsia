@@ -10,7 +10,7 @@ import type {
 } from '../types/visualizer';
 
 export const DEFAULT_MIXER_STATE: MixerState = {
-  masterVolume: 0.85,
+  masterVolume: 0.9,
   muted: false,
   inputTrim: 1.0,
   fileLevel: 1.0,
@@ -18,21 +18,33 @@ export const DEFAULT_MIXER_STATE: MixerState = {
   micLevel: 0.9,
   pan: 0,
   stereoWidth: 1.0,
-  swapLR: false,
-  mono: false,
+  channelMode: 'stereo',
+  invertPhaseL: false,
+  invertPhaseR: false,
+  playbackRate: 1.0,
+  preservesPitch: true,
+  pitchSemitones: 0,
+  pitchFineCents: 0,
+  crossfadeSec: 0,
+  djFilter: 0,
+  djFilterQ: 1.8,
+  subBassEnhance: 0,
+  clarityExciter: 0,
   isolatorLow: 0,
   isolatorMid: 0,
   isolatorHigh: 0,
+  compEnabled: false,
+  compThreshold: -16,
+  compRatio: 3,
+  compAttackMs: 12,
+  compReleaseMs: 220,
+  compMakeupDb: 0,
+  limiterEnabled: false,
   reverbMix: 0,
   reverbDecay: 1.6,
   delayMix: 0,
   delayTimeMs: 280,
   delayFeedback: 0.35,
-  compThreshold: -18,
-  compRatio: 3,
-  limiterEnabled: true,
-  playbackRate: 1.0,
-  crossfadeSec: 0,
 };
 
 export const DEFAULT_SYNTH_SETTINGS: SynthSettings = {
@@ -64,7 +76,7 @@ const SCALE_INTERVALS: Record<SynthScale, number[]> = {
 };
 
 function createImpulseResponse(ctx: AudioContext, decaySec: number): AudioBuffer {
-  const length = Math.max(1024, Math.floor(ctx.sampleRate * Math.max(0.2, Math.min(4.5, decaySec))));
+  const length = Math.max(1024, Math.floor(ctx.sampleRate * Math.max(0.2, Math.min(4.0, decaySec))));
   const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
   for (let ch = 0; ch < 2; ch++) {
     const data = impulse.getChannelData(ch);
@@ -83,41 +95,65 @@ export class AudioEngine {
   private fileGain: GainNode | null = null;
   private synthBusGain: GainNode | null = null;
   private micBusGain: GainNode | null = null;
-  private micMonitorGate: GainNode | null = null;
 
-  // Pre-EQ trim & EQ chain
+  // Pre-EQ trim & EQ stage (with true bypass when flat/bypassed)
   private inputTrimNode: GainNode | null = null;
+  private eqBypassActive = true;
   private preampNode: GainNode | null = null;
   private lowShelfNode: BiquadFilterNode | null = null;
   private highShelfNode: BiquadFilterNode | null = null;
   private eqFilters: BiquadFilterNode[] = [];
   private eqOutputNode: GainNode | null = null;
 
-  // 3-Band DJ Isolator
+  // Tone enhancers & DJ Filter & 3-Band Isolator
+  private subEnhanceNode: BiquadFilterNode | null = null;
+  private clarityNode: BiquadFilterNode | null = null;
+  private djFilterNode: BiquadFilterNode | null = null;
   private isoLowFilter: BiquadFilterNode | null = null;
   private isoMidFilter: BiquadFilterNode | null = null;
   private isoHighFilter: BiquadFilterNode | null = null;
 
-  // Compressor / Stereo / FX / Limiter
+  // Dual-Delay Real-Time Pitch Shifter (true bypassed when 0 semitones)
+  private pitchInputNode: GainNode | null = null;
+  private pitchOutputNode: GainNode | null = null;
+  private pitchDelayA: DelayNode | null = null;
+  private pitchDelayB: DelayNode | null = null;
+  private pitchGainA: GainNode | null = null;
+  private pitchGainB: GainNode | null = null;
+  private pitchModSource: AudioBufferSourceNode | null = null;
+  private pitchModScaleA: GainNode | null = null;
+  private pitchModScaleB: GainNode | null = null;
+  private pitchActive = false;
+
+  // Optional Compressor & Limiter (true bypassed when disabled!)
+  private compOutNode: GainNode | null = null;
   private compressorNode: DynamicsCompressorNode | null = null;
+  private compMakeupNode: GainNode | null = null;
+  private limiterNode: DynamicsCompressorNode | null = null;
+
+  // Pan & Stereo / Channel Matrix
   private pannerNode: StereoPannerNode | null = null;
   private widthSplitter: ChannelSplitterNode | null = null;
   private widthMerger: ChannelMergerNode | null = null;
-  private midLeftGain: GainNode | null = null;
-  private midRightGain: GainNode | null = null;
-  private sidePosGain: GainNode | null = null;
-  private sideNegGain: GainNode | null = null;
+  private matrixLL: GainNode | null = null;
+  private matrixRL: GainNode | null = null;
+  private matrixLR: GainNode | null = null;
+  private matrixRR: GainNode | null = null;
   private stereoOutNode: GainNode | null = null;
+  private stereoBypassConnected = true;
 
-  // Dry / Reverb / Delay
+  // Dry / Reverb / Delay (FX disconnected when mix === 0 to save audio-thread CPU)
   private dryGain: GainNode | null = null;
   private reverbConvolver: ConvolverNode | null = null;
   private reverbWetGain: GainNode | null = null;
+  private reverbConnected = false;
+
   private delayNode: DelayNode | null = null;
   private delayFeedbackGain: GainNode | null = null;
   private delayWetGain: GainNode | null = null;
+  private delayConnected = false;
 
-  private limiterNode: DynamicsCompressorNode | null = null;
+  private postFxBus: GainNode | null = null;
   private analysisBus: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
   private lrSplitter: ChannelSplitterNode | null = null;
@@ -126,13 +162,13 @@ export class AudioEngine {
   private speakerGain: GainNode | null = null;
   private recordingDest: MediaStreamAudioDestinationNode | null = null;
 
-  // Attached hardware / DOM elements
+  // Attached DOM / Media elements
   private audioEl: HTMLAudioElement | null = null;
   private mediaElSource: MediaElementAudioSourceNode | null = null;
   private micStream: MediaStream | null = null;
   private micSource: MediaStreamAudioSourceNode | null = null;
 
-  // Synth timer
+  // Synth scheduler
   private synthTimer: number | null = null;
   private synthStep = 0;
   private noiseBuffer: AudioBuffer | null = null;
@@ -170,13 +206,22 @@ export class AudioEngine {
       const AudioCtx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      this.ctx = new AudioCtx();
+      // 'playback' latencyHint uses larger buffers -> eliminates crackling/dropouts on background/screen lock
+      this.ctx = new AudioCtx({ latencyHint: 'playback' });
       this.setupGraph(this.ctx);
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
     return this.ctx;
+  }
+
+  private isEqFlatOrBypassed(): boolean {
+    if (this.eqBypass) return true;
+    if (Math.abs(this.eqPreamp) > 0.05) return false;
+    if (Math.abs(this.eqLowGain) > 0.05) return false;
+    if (Math.abs(this.eqHighGain) > 0.05) return false;
+    return this.eqGains.every((g) => Math.abs(g) < 0.05);
   }
 
   private setupGraph(ctx: AudioContext): void {
@@ -189,17 +234,14 @@ export class AudioEngine {
     this.micBusGain = ctx.createGain();
     this.micBusGain.gain.value = this.mixer.micLevel * this.micSettings.gain;
 
-    this.micMonitorGate = ctx.createGain();
-    this.micMonitorGate.gain.value = 1;
-
     this.inputTrimNode = ctx.createGain();
     this.inputTrimNode.gain.value = this.mixer.inputTrim;
 
     this.fileGain.connect(this.inputTrimNode);
     this.synthBusGain.connect(this.inputTrimNode);
-    this.micBusGain.connect(this.micMonitorGate);
-    this.micMonitorGate.connect(this.inputTrimNode);
+    this.micBusGain.connect(this.inputTrimNode);
 
+    // EQ Nodes
     this.preampNode = ctx.createGain();
     this.lowShelfNode = ctx.createBiquadFilter();
     this.lowShelfNode.type = 'lowshelf';
@@ -209,10 +251,25 @@ export class AudioEngine {
     this.highShelfNode.frequency.value = 10500;
     this.eqOutputNode = ctx.createGain();
 
-    this.inputTrimNode.connect(this.preampNode);
     this.rebuildEqChain(ctx);
 
-    // 3-Band DJ Isolator
+    // Tone Enhancers + DJ Sweep Filter + 3-Band Isolator
+    this.subEnhanceNode = ctx.createBiquadFilter();
+    this.subEnhanceNode.type = 'peaking';
+    this.subEnhanceNode.frequency.value = 55;
+    this.subEnhanceNode.Q.value = 1.1;
+    this.subEnhanceNode.gain.value = this.mixer.subBassEnhance;
+
+    this.clarityNode = ctx.createBiquadFilter();
+    this.clarityNode.type = 'highshelf';
+    this.clarityNode.frequency.value = 11500;
+    this.clarityNode.gain.value = this.mixer.clarityExciter;
+
+    this.djFilterNode = ctx.createBiquadFilter();
+    this.djFilterNode.type = 'allpass';
+    this.djFilterNode.frequency.value = 1000;
+    this.djFilterNode.Q.value = this.mixer.djFilterQ;
+
     this.isoLowFilter = ctx.createBiquadFilter();
     this.isoLowFilter.type = 'lowshelf';
     this.isoLowFilter.frequency.value = 220;
@@ -229,47 +286,39 @@ export class AudioEngine {
     this.isoHighFilter.frequency.value = 3500;
     this.isoHighFilter.gain.value = this.mixer.isolatorHigh;
 
-    // Dynamics Compressor
-    this.compressorNode = ctx.createDynamicsCompressor();
-    this.compressorNode.threshold.value = this.mixer.compThreshold;
-    this.compressorNode.ratio.value = this.mixer.compRatio;
-    this.compressorNode.attack.value = 0.008;
-    this.compressorNode.release.value = 0.18;
+    // Pitch Shifter Bus (bypassed directly when pitch === 0)
+    this.pitchInputNode = ctx.createGain();
+    this.pitchOutputNode = ctx.createGain();
+    this.pitchDelayA = ctx.createDelay(0.2);
+    this.pitchDelayB = ctx.createDelay(0.2);
+    this.pitchGainA = ctx.createGain();
+    this.pitchGainB = ctx.createGain();
+    this.pitchModScaleA = ctx.createGain();
+    this.pitchModScaleB = ctx.createGain();
 
-    // Pan & Stereo Width Matrix (Mid/Side + Swap L/R)
+    // Pan & Stereo / Channel Matrix
     this.pannerNode = ctx.createStereoPanner();
     this.pannerNode.pan.value = this.mixer.pan;
 
     this.widthSplitter = ctx.createChannelSplitter(2);
     this.widthMerger = ctx.createChannelMerger(2);
-    this.midLeftGain = ctx.createGain();
-    this.midRightGain = ctx.createGain();
-    this.sidePosGain = ctx.createGain();
-    this.sideNegGain = ctx.createGain();
+    this.matrixLL = ctx.createGain();
+    this.matrixRL = ctx.createGain();
+    this.matrixLR = ctx.createGain();
+    this.matrixRR = ctx.createGain();
     this.stereoOutNode = ctx.createGain();
 
-    // Wire EQ -> Isolator -> Comp -> Pan -> WidthMatrix -> stereoOutNode
-    this.eqOutputNode.connect(this.isoLowFilter);
-    this.isoLowFilter.connect(this.isoMidFilter);
-    this.isoMidFilter.connect(this.isoHighFilter);
-    this.isoHighFilter.connect(this.compressorNode);
-    this.compressorNode.connect(this.pannerNode);
-    this.pannerNode.connect(this.widthSplitter);
+    this.widthSplitter.connect(this.matrixLL, 0);
+    this.widthSplitter.connect(this.matrixRL, 1);
+    this.widthSplitter.connect(this.matrixLR, 0);
+    this.widthSplitter.connect(this.matrixRR, 1);
 
-    // L_in (ch 0) & R_in (ch 1) -> Merger L & R via matrix gains
-    this.widthSplitter.connect(this.midLeftGain, 0);
-    this.widthSplitter.connect(this.sidePosGain, 1);
-    this.widthSplitter.connect(this.midRightGain, 1);
-    this.widthSplitter.connect(this.sideNegGain, 0);
+    this.matrixLL.connect(this.widthMerger, 0, 0);
+    this.matrixRL.connect(this.widthMerger, 0, 0);
+    this.matrixLR.connect(this.widthMerger, 0, 1);
+    this.matrixRR.connect(this.widthMerger, 0, 1);
 
-    this.midLeftGain.connect(this.widthMerger, 0, 0);
-    this.sidePosGain.connect(this.widthMerger, 0, 0);
-    this.midRightGain.connect(this.widthMerger, 0, 1);
-    this.sideNegGain.connect(this.widthMerger, 0, 1);
-    this.widthMerger.connect(this.stereoOutNode);
-    this.updateStereoMatrix();
-
-    // FX: Dry + Reverb + Stereo Delay
+    // FX: Dry + Optional Reverb + Optional Delay
     this.dryGain = ctx.createGain();
     this.dryGain.gain.value = 1;
 
@@ -285,32 +334,41 @@ export class AudioEngine {
     this.delayWetGain = ctx.createGain();
     this.delayWetGain.gain.value = this.mixer.delayMix;
 
-    // Master Limiter
+    this.postFxBus = ctx.createGain();
+
+    // Optional Compressor + Limiter
+    this.compressorNode = ctx.createDynamicsCompressor();
+    this.compMakeupNode = ctx.createGain();
+    this.compOutNode = ctx.createGain();
     this.limiterNode = ctx.createDynamicsCompressor();
-    this.limiterNode.threshold.value = this.mixer.limiterEnabled ? -1.5 : 0;
-    this.limiterNode.knee.value = 0;
-    this.limiterNode.ratio.value = this.mixer.limiterEnabled ? 20 : 1;
-    this.limiterNode.attack.value = 0.001;
-    this.limiterNode.release.value = 0.06;
+    this.limiterNode.threshold.value = -0.8;
+    this.limiterNode.knee.value = 3;
+    this.limiterNode.ratio.value = 12;
+    this.limiterNode.attack.value = 0.006;
+    this.limiterNode.release.value = 0.22;
+
+    this.analysisBus = ctx.createGain();
+
+    // Wire EQ -> Tone Enhancers -> DJ Filter -> Isolator -> Pitch -> Pan -> Stereo -> FX -> Comp/Limiter -> AnalysisBus
+    this.eqOutputNode.connect(this.subEnhanceNode);
+    this.subEnhanceNode.connect(this.clarityNode);
+    this.clarityNode.connect(this.djFilterNode);
+    this.djFilterNode.connect(this.isoLowFilter);
+    this.isoLowFilter.connect(this.isoMidFilter);
+    this.isoMidFilter.connect(this.isoHighFilter);
+    this.isoHighFilter.connect(this.pitchInputNode);
+
+    this.pitchInputNode.connect(this.pitchOutputNode); // default bypass
+    this.pitchOutputNode.connect(this.pannerNode);
+
+    // Default clean stereo bypass
+    this.pannerNode.connect(this.stereoOutNode);
+    this.stereoBypassConnected = true;
 
     this.stereoOutNode.connect(this.dryGain);
-    this.dryGain.connect(this.limiterNode);
+    this.dryGain.connect(this.postFxBus);
 
-    this.stereoOutNode.connect(this.reverbConvolver);
-    this.reverbConvolver.connect(this.reverbWetGain);
-    this.reverbWetGain.connect(this.limiterNode);
-
-    this.stereoOutNode.connect(this.delayNode);
-    this.delayNode.connect(this.delayFeedbackGain);
-    this.delayFeedbackGain.connect(this.delayNode);
-    this.delayNode.connect(this.delayWetGain);
-    this.delayWetGain.connect(this.limiterNode);
-
-    // Analysis & Output
-    this.analysisBus = ctx.createGain();
-    this.analysisBus.gain.value = 1;
-    this.limiterNode.connect(this.analysisBus);
-
+    // Analysis & Output (Speaker connects DIRECTLY from analysisBus, NOT chained through AnalyserNode!)
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 2048;
     this.analyser.smoothingTimeConstant = 0.72;
@@ -331,14 +389,15 @@ export class AudioEngine {
 
     this.recordingDest = ctx.createMediaStreamDestination();
 
+    this.analysisBus.connect(this.speakerGain);
+    this.speakerGain.connect(ctx.destination);
+    this.analysisBus.connect(this.recordingDest);
+
+    // Parallel analysis taps (zero effect on audio signal quality)
     this.analysisBus.connect(this.analyser);
     this.analysisBus.connect(this.lrSplitter);
     this.lrSplitter.connect(this.analyserL, 0);
     this.lrSplitter.connect(this.analyserR, 1);
-
-    this.analyser.connect(this.speakerGain);
-    this.speakerGain.connect(ctx.destination);
-    this.analysisBus.connect(this.recordingDest);
 
     // White noise buffer for synth percussion
     const bufferSize = ctx.sampleRate * 0.25;
@@ -348,8 +407,29 @@ export class AudioEngine {
       data[i] = Math.random() * 2 - 1;
     }
 
-    this.applyEqStateToNodes();
+    this.syncEqRouting(ctx);
+    this.updateMixer(this.mixer);
     this.notifyBusListeners();
+  }
+
+  private syncEqRouting(ctx: AudioContext): void {
+    if (!this.inputTrimNode || !this.preampNode || !this.eqOutputNode) return;
+    const shouldBypass = this.isEqFlatOrBypassed();
+    this.eqBypassActive = shouldBypass;
+
+    try {
+      this.inputTrimNode.disconnect();
+    } catch {
+      // ignore
+    }
+
+    if (shouldBypass) {
+      // Bit-transparent bypass: zero phase shift & zero filter CPU
+      this.inputTrimNode.connect(this.eqOutputNode);
+    } else {
+      this.inputTrimNode.connect(this.preampNode);
+      this.applyEqStateToNodes(ctx);
+    }
   }
 
   private rebuildEqChain(ctx: AudioContext): void {
@@ -364,21 +444,25 @@ export class AudioEngine {
       // ignore disconnect errors
     }
 
-    const nyquistLimit = Math.max(16000, ctx.sampleRate / 2 - 120);
+    const nyquistLimit = Math.max(16000, ctx.sampleRate / 2 - 200);
     const freqs = generateEqFrequencies(this.eqBandCount);
+    const baseQ = this.eqBandCount === 64 ? 3.2 : this.eqBandCount === 32 ? 2.0 : 1.25;
+
     this.eqFilters = freqs.map((freq, idx) => {
       const f = ctx.createBiquadFilter();
+      // Keep internal filter center >= 16Hz so IEEE-754 float biquad math stays rock-solid without distortion
+      const safeFreq = Math.min(nyquistLimit, Math.max(16, freq));
       if (idx === 0) {
         f.type = 'lowshelf';
       } else if (idx === freqs.length - 1) {
         f.type = 'highshelf';
       } else {
         f.type = 'peaking';
-        // Tighter Q for 64 bands, broader Q for 16 bands
-        f.Q.value = this.eqBandCount === 64 ? 4.2 : this.eqBandCount === 32 ? 2.4 : 1.4;
+        // Low-frequency peaking filters get wider Q to eliminate phase smearing & sub-bass mud
+        f.Q.value = safeFreq < 35 ? 0.85 : safeFreq < 90 ? 1.25 : baseQ;
       }
-      f.frequency.value = Math.min(nyquistLimit, Math.max(5, freq));
-      f.gain.value = this.eqBypass ? 0 : (this.eqGains[idx] ?? 0);
+      f.frequency.value = safeFreq;
+      f.gain.value = this.eqGains[idx] ?? 0;
       return f;
     });
 
@@ -392,15 +476,15 @@ export class AudioEngine {
     this.highShelfNode.connect(this.eqOutputNode);
   }
 
-  private applyEqStateToNodes(): void {
-    if (!this.ctx || !this.preampNode || !this.lowShelfNode || !this.highShelfNode) return;
-    const now = this.ctx.currentTime;
-    const preampLinear = this.eqBypass ? 1 : Math.pow(10, this.eqPreamp / 20);
+  private applyEqStateToNodes(ctx: AudioContext): void {
+    if (!this.preampNode || !this.lowShelfNode || !this.highShelfNode) return;
+    const now = ctx.currentTime;
+    const preampLinear = Math.pow(10, this.eqPreamp / 20);
     this.preampNode.gain.setTargetAtTime(preampLinear, now, 0.015);
-    this.lowShelfNode.gain.setTargetAtTime(this.eqBypass ? 0 : this.eqLowGain, now, 0.015);
-    this.highShelfNode.gain.setTargetAtTime(this.eqBypass ? 0 : this.eqHighGain, now, 0.015);
+    this.lowShelfNode.gain.setTargetAtTime(this.eqLowGain, now, 0.015);
+    this.highShelfNode.gain.setTargetAtTime(this.eqHighGain, now, 0.015);
     this.eqFilters.forEach((f, idx) => {
-      f.gain.setTargetAtTime(this.eqBypass ? 0 : (this.eqGains[idx] ?? 0), now, 0.015);
+      f.gain.setTargetAtTime(this.eqGains[idx] ?? 0, now, 0.015);
     });
   }
 
@@ -424,51 +508,322 @@ export class AudioEngine {
       if (countChanged) {
         this.rebuildEqChain(this.ctx);
       }
-      this.applyEqStateToNodes();
+      this.syncEqRouting(this.ctx);
     }
+  }
+
+  private updatePitchShifter(ctx: AudioContext): void {
+    if (
+      !this.pitchInputNode ||
+      !this.pitchOutputNode ||
+      !this.pitchDelayA ||
+      !this.pitchDelayB ||
+      !this.pitchGainA ||
+      !this.pitchGainB ||
+      !this.pitchModScaleA ||
+      !this.pitchModScaleB
+    ) {
+      return;
+    }
+
+    const totalSemitones = this.mixer.pitchSemitones + this.mixer.pitchFineCents / 100;
+    const needsPitch = Math.abs(totalSemitones) >= 0.02;
+
+    if (!needsPitch) {
+      if (this.pitchActive) {
+        try {
+          this.pitchModSource?.stop();
+          this.pitchModSource?.disconnect();
+        } catch {
+          // ignore
+        }
+        this.pitchModSource = null;
+        try {
+          this.pitchInputNode.disconnect();
+          this.pitchDelayA.disconnect();
+          this.pitchDelayB.disconnect();
+          this.pitchGainA.disconnect();
+          this.pitchGainB.disconnect();
+        } catch {
+          // ignore
+        }
+        this.pitchInputNode.connect(this.pitchOutputNode);
+        this.pitchActive = false;
+      }
+      return;
+    }
+
+    // Build Dual-Delay Hann-Windowed Pitch Shifter graph
+    const windowSec = 0.065;
+    const pitchRatio = Math.pow(2, totalSemitones / 12);
+    const modFreqHz = Math.abs(1 - pitchRatio) / windowSec;
+    const reverseRamp = pitchRatio > 1;
+
+    if (!this.pitchActive) {
+      try {
+        this.pitchInputNode.disconnect();
+      } catch {
+        // ignore
+      }
+      this.pitchInputNode.connect(this.pitchDelayA);
+      this.pitchInputNode.connect(this.pitchDelayB);
+      this.pitchDelayA.connect(this.pitchGainA);
+      this.pitchDelayB.connect(this.pitchGainB);
+      this.pitchGainA.connect(this.pitchOutputNode);
+      this.pitchGainB.connect(this.pitchOutputNode);
+      this.pitchGainA.gain.value = 0;
+      this.pitchGainB.gain.value = 0;
+      this.pitchActive = true;
+    }
+
+    // Recreate clean 4-channel modulation buffer (ch0=delayA, ch1=delayB, ch2=gainA, ch3=gainB)
+    try {
+      this.pitchModSource?.stop();
+      this.pitchModSource?.disconnect();
+      this.pitchModScaleA.disconnect();
+      this.pitchModScaleB.disconnect();
+    } catch {
+      // ignore
+    }
+
+    const cycleLen = 2048;
+    const modBuf = ctx.createBuffer(4, cycleLen, ctx.sampleRate);
+    const chDelayA = modBuf.getChannelData(0);
+    const chDelayB = modBuf.getChannelData(1);
+    const chGainA = modBuf.getChannelData(2);
+    const chGainB = modBuf.getChannelData(3);
+
+    for (let i = 0; i < cycleLen; i++) {
+      const pA = i / cycleLen;
+      const pB = (pA + 0.5) % 1;
+      const dA = (reverseRamp ? 1 - pA : pA) * windowSec;
+      const dB = (reverseRamp ? 1 - pB : pB) * windowSec;
+      chDelayA[i] = dA;
+      chDelayB[i] = dB;
+      chGainA[i] = 0.5 * (1 - Math.cos(2 * Math.PI * pA));
+      chGainB[i] = 0.5 * (1 - Math.cos(2 * Math.PI * pB));
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = modBuf;
+    src.loop = true;
+    const naturalHz = ctx.sampleRate / cycleLen;
+    src.playbackRate.value = Math.max(0.005, modFreqHz / naturalHz);
+
+    const splitter = ctx.createChannelSplitter(4);
+    src.connect(splitter);
+    splitter.connect(this.pitchDelayA.delayTime, 0);
+    splitter.connect(this.pitchDelayB.delayTime, 1);
+    splitter.connect(this.pitchGainA.gain, 2);
+    splitter.connect(this.pitchGainB.gain, 3);
+
+    src.start();
+    this.pitchModSource = src;
   }
 
   private updateStereoMatrix(): void {
     if (
       !this.ctx ||
-      !this.midLeftGain ||
-      !this.midRightGain ||
-      !this.sidePosGain ||
-      !this.sideNegGain
+      !this.pannerNode ||
+      !this.widthSplitter ||
+      !this.widthMerger ||
+      !this.stereoOutNode ||
+      !this.matrixLL ||
+      !this.matrixRL ||
+      !this.matrixLR ||
+      !this.matrixRR
     ) {
       return;
     }
-    const now = this.ctx.currentTime;
 
-    if (this.mixer.mono) {
-      this.midLeftGain.gain.setTargetAtTime(0.5, now, 0.015);
-      this.sidePosGain.gain.setTargetAtTime(0.5, now, 0.015);
-      this.midRightGain.gain.setTargetAtTime(0.5, now, 0.015);
-      this.sideNegGain.gain.setTargetAtTime(0.5, now, 0.015);
+    const isCleanBypass =
+      this.mixer.channelMode === 'stereo' &&
+      Math.abs(this.mixer.stereoWidth - 1.0) < 0.01 &&
+      !this.mixer.invertPhaseL &&
+      !this.mixer.invertPhaseR;
+
+    if (isCleanBypass) {
+      if (!this.stereoBypassConnected) {
+        try {
+          this.pannerNode.disconnect();
+          this.widthMerger.disconnect();
+        } catch {
+          // ignore
+        }
+        this.pannerNode.connect(this.stereoOutNode);
+        this.stereoBypassConnected = true;
+      }
       return;
     }
 
-    // L_out = a * L_in + b * R_in ; R_out = a * R_in + b * L_in
-    // width = 1 -> a = 1, b = 0 ; width = 0 -> a = 0.5, b = 0.5 ; width = 2 -> a = 1.5, b = -0.5
-    const w = this.mixer.stereoWidth;
-    const a = 0.5 + 0.5 * w;
-    const b = 0.5 - 0.5 * w;
+    if (this.stereoBypassConnected) {
+      try {
+        this.pannerNode.disconnect();
+      } catch {
+        // ignore
+      }
+      this.pannerNode.connect(this.widthSplitter);
+      this.widthMerger.connect(this.stereoOutNode);
+      this.stereoBypassConnected = false;
+    }
 
-    if (this.mixer.swapLR) {
-      this.midLeftGain.gain.setTargetAtTime(b, now, 0.015);
-      this.sidePosGain.gain.setTargetAtTime(a, now, 0.015);
-      this.midRightGain.gain.setTargetAtTime(b, now, 0.015);
-      this.sideNegGain.gain.setTargetAtTime(a, now, 0.015);
+    const now = this.ctx.currentTime;
+    const phL = this.mixer.invertPhaseL ? -1 : 1;
+    const phR = this.mixer.invertPhaseR ? -1 : 1;
+
+    let ll = 1;
+    let rl = 0;
+    let lr = 0;
+    let rr = 1;
+
+    if (this.mixer.channelMode === 'mono') {
+      ll = 0.5;
+      rl = 0.5;
+      lr = 0.5;
+      rr = 0.5;
+    } else if (this.mixer.channelMode === 'left-only') {
+      ll = 1;
+      rl = 0;
+      lr = 1;
+      rr = 0;
+    } else if (this.mixer.channelMode === 'right-only') {
+      ll = 0;
+      rl = 1;
+      lr = 0;
+      rr = 1;
     } else {
-      this.midLeftGain.gain.setTargetAtTime(a, now, 0.015);
-      this.sidePosGain.gain.setTargetAtTime(b, now, 0.015);
-      this.midRightGain.gain.setTargetAtTime(a, now, 0.015);
-      this.sideNegGain.gain.setTargetAtTime(b, now, 0.015);
+      const w = this.mixer.stereoWidth;
+      const a = 0.5 + 0.5 * w;
+      const b = 0.5 - 0.5 * w;
+      if (this.mixer.channelMode === 'swap') {
+        ll = b;
+        rl = a;
+        lr = a;
+        rr = b;
+      } else {
+        ll = a;
+        rl = b;
+        lr = b;
+        rr = a;
+      }
+    }
+
+    this.matrixLL.gain.setTargetAtTime(ll * phL, now, 0.015);
+    this.matrixRL.gain.setTargetAtTime(rl * phL, now, 0.015);
+    this.matrixLR.gain.setTargetAtTime(lr * phR, now, 0.015);
+    this.matrixRR.gain.setTargetAtTime(rr * phR, now, 0.015);
+  }
+
+  private syncFxRouting(ctx: AudioContext): void {
+    if (
+      !this.stereoOutNode ||
+      !this.postFxBus ||
+      !this.reverbConvolver ||
+      !this.reverbWetGain ||
+      !this.delayNode ||
+      !this.delayFeedbackGain ||
+      !this.delayWetGain
+    ) {
+      return;
+    }
+
+    const wantReverb = this.mixer.reverbMix > 0.005;
+    if (wantReverb && !this.reverbConnected) {
+      this.stereoOutNode.connect(this.reverbConvolver);
+      this.reverbConvolver.connect(this.reverbWetGain);
+      this.reverbWetGain.connect(this.postFxBus);
+      this.reverbConnected = true;
+    } else if (!wantReverb && this.reverbConnected) {
+      try {
+        this.stereoOutNode.disconnect(this.reverbConvolver);
+        this.reverbConvolver.disconnect();
+        this.reverbWetGain.disconnect();
+      } catch {
+        // ignore
+      }
+      this.reverbConnected = false;
+    }
+
+    const wantDelay = this.mixer.delayMix > 0.005;
+    if (wantDelay && !this.delayConnected) {
+      this.stereoOutNode.connect(this.delayNode);
+      this.delayNode.connect(this.delayFeedbackGain);
+      this.delayFeedbackGain.connect(this.delayNode);
+      this.delayNode.connect(this.delayWetGain);
+      this.delayWetGain.connect(this.postFxBus);
+      this.delayConnected = true;
+    } else if (!wantDelay && this.delayConnected) {
+      try {
+        this.stereoOutNode.disconnect(this.delayNode);
+        this.delayNode.disconnect();
+        this.delayFeedbackGain.disconnect();
+        this.delayWetGain.disconnect();
+      } catch {
+        // ignore
+      }
+      this.delayConnected = false;
+    }
+
+    const now = ctx.currentTime;
+    this.reverbWetGain.gain.setTargetAtTime(this.mixer.reverbMix, now, 0.02);
+    this.delayNode.delayTime.setTargetAtTime(this.mixer.delayTimeMs / 1000, now, 0.02);
+    this.delayFeedbackGain.gain.setTargetAtTime(this.mixer.delayFeedback, now, 0.02);
+    this.delayWetGain.gain.setTargetAtTime(this.mixer.delayMix, now, 0.02);
+  }
+
+  private syncDynamicsRouting(ctx: AudioContext): void {
+    if (
+      !this.postFxBus ||
+      !this.compressorNode ||
+      !this.compMakeupNode ||
+      !this.compOutNode ||
+      !this.limiterNode ||
+      !this.analysisBus
+    ) {
+      return;
+    }
+
+    try {
+      this.postFxBus.disconnect();
+      this.compressorNode.disconnect();
+      this.compMakeupNode.disconnect();
+      this.compOutNode.disconnect();
+      this.limiterNode.disconnect();
+    } catch {
+      // ignore
+    }
+
+    const now = ctx.currentTime;
+    if (this.mixer.compEnabled) {
+      this.compressorNode.threshold.setTargetAtTime(this.mixer.compThreshold, now, 0.015);
+      this.compressorNode.ratio.setTargetAtTime(this.mixer.compRatio, now, 0.015);
+      this.compressorNode.attack.setTargetAtTime(this.mixer.compAttackMs / 1000, now, 0.015);
+      this.compressorNode.release.setTargetAtTime(this.mixer.compReleaseMs / 1000, now, 0.015);
+      this.compMakeupNode.gain.setTargetAtTime(
+        Math.pow(10, this.mixer.compMakeupDb / 20),
+        now,
+        0.015
+      );
+      this.postFxBus.connect(this.compressorNode);
+      this.compressorNode.connect(this.compMakeupNode);
+      this.compMakeupNode.connect(this.compOutNode);
+    } else {
+      this.postFxBus.connect(this.compOutNode);
+    }
+
+    if (this.mixer.limiterEnabled) {
+      this.compOutNode.connect(this.limiterNode);
+      this.limiterNode.connect(this.analysisBus);
+    } else {
+      this.compOutNode.connect(this.analysisBus);
     }
   }
 
   public updateMixer(partial: Partial<MixerState>): void {
     const prevDecay = this.mixer.reverbDecay;
+    const prevPitch = this.mixer.pitchSemitones;
+    const prevFine = this.mixer.pitchFineCents;
+
     this.mixer = { ...this.mixer, ...partial };
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -487,26 +842,52 @@ export class AudioEngine {
       0.015
     );
     this.pannerNode?.pan.setTargetAtTime(this.mixer.pan, now, 0.015);
+
+    this.subEnhanceNode?.gain.setTargetAtTime(this.mixer.subBassEnhance, now, 0.015);
+    this.clarityNode?.gain.setTargetAtTime(this.mixer.clarityExciter, now, 0.015);
+
+    // DJ Sweep Filter (-1..0..+1)
+    if (this.djFilterNode) {
+      const fVal = this.mixer.djFilter;
+      if (Math.abs(fVal) <= 0.02) {
+        this.djFilterNode.type = 'allpass';
+        this.djFilterNode.Q.setTargetAtTime(0.707, now, 0.015);
+      } else if (fVal < 0) {
+        this.djFilterNode.type = 'lowpass';
+        // -1 -> 90Hz, 0 -> 18000Hz exponentially
+        const t = 1 + fVal; // 0..1
+        const hz = 90 * Math.pow(200, t);
+        this.djFilterNode.frequency.setTargetAtTime(hz, now, 0.02);
+        this.djFilterNode.Q.setTargetAtTime(this.mixer.djFilterQ, now, 0.02);
+      } else {
+        this.djFilterNode.type = 'highpass';
+        // 0 -> 24Hz, +1 -> 6500Hz exponentially
+        const hz = 24 * Math.pow(270, fVal);
+        this.djFilterNode.frequency.setTargetAtTime(hz, now, 0.02);
+        this.djFilterNode.Q.setTargetAtTime(this.mixer.djFilterQ, now, 0.02);
+      }
+    }
+
     this.isoLowFilter?.gain.setTargetAtTime(this.mixer.isolatorLow, now, 0.015);
     this.isoMidFilter?.gain.setTargetAtTime(this.mixer.isolatorMid, now, 0.015);
     this.isoHighFilter?.gain.setTargetAtTime(this.mixer.isolatorHigh, now, 0.015);
-    this.reverbWetGain?.gain.setTargetAtTime(this.mixer.reverbMix, now, 0.02);
-    this.delayNode?.delayTime.setTargetAtTime(this.mixer.delayTimeMs / 1000, now, 0.02);
-    this.delayFeedbackGain?.gain.setTargetAtTime(this.mixer.delayFeedback, now, 0.02);
-    this.delayWetGain?.gain.setTargetAtTime(this.mixer.delayMix, now, 0.02);
-    this.compressorNode?.threshold.setTargetAtTime(this.mixer.compThreshold, now, 0.02);
-    this.compressorNode?.ratio.setTargetAtTime(this.mixer.compRatio, now, 0.02);
-
-    if (this.limiterNode) {
-      this.limiterNode.threshold.setTargetAtTime(this.mixer.limiterEnabled ? -1.5 : 0, now, 0.015);
-      this.limiterNode.ratio.setTargetAtTime(this.mixer.limiterEnabled ? 20 : 1, now, 0.015);
-    }
 
     if (this.reverbConvolver && Math.abs(this.mixer.reverbDecay - prevDecay) > 0.15) {
       this.reverbConvolver.buffer = createImpulseResponse(this.ctx, this.mixer.reverbDecay);
     }
 
+    this.syncFxRouting(this.ctx);
+    this.syncDynamicsRouting(this.ctx);
     this.updateStereoMatrix();
+
+    if (
+      prevPitch !== this.mixer.pitchSemitones ||
+      prevFine !== this.mixer.pitchFineCents ||
+      partial.pitchSemitones !== undefined ||
+      partial.pitchFineCents !== undefined
+    ) {
+      this.updatePitchShifter(this.ctx);
+    }
   }
 
   public onBusReady(listener: (node: AudioNode, ctx: AudioContext) => void): () => void {
@@ -560,7 +941,6 @@ export class AudioEngine {
     this.activeSource = kind;
   }
 
-  // ---- Microphone Management ----
   public async startMicrophone(settings: MicSettings): Promise<void> {
     this.micSettings = { ...settings };
     const ctx = this.ensureContext();
@@ -622,7 +1002,6 @@ export class AudioEngine {
     }
   }
 
-  // ---- Detailed Groove Synthesizer ----
   public startSynth(settings: SynthSettings): void {
     this.synthSettings = { ...settings };
     const ctx = this.ensureContext();
@@ -632,7 +1011,7 @@ export class AudioEngine {
     this.synthActive = true;
     this.synthStep = 0;
     const scaleNotes = SCALE_INTERVALS[settings.scale] || SCALE_INTERVALS.minor;
-    const baseMidi = 33; // A1 = 55 Hz
+    const baseMidi = 33;
     const midiToFreq = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 
     const scheduleStep = () => {
@@ -658,7 +1037,7 @@ export class AudioEngine {
         kickOsc.type = 'sine';
         kickOsc.frequency.setValueAtTime(140, t);
         kickOsc.frequency.exponentialRampToValueAtTime(38, t + 0.14);
-        kickGain.gain.setValueAtTime(0.85, t);
+        kickGain.gain.setValueAtTime(0.8, t);
         kickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
         kickOsc.connect(kickGain);
         kickGain.connect(this.synthBusGain);
@@ -666,13 +1045,10 @@ export class AudioEngine {
         kickOsc.stop(t + 0.25);
       }
 
-      // Snare / Clap
       const snareHit =
-        s.pattern === 'breakbeat'
+        s.pattern === 'breakbeat' || s.pattern === 'four-on-floor'
           ? step === 4 || step === 12
-          : s.pattern === 'four-on-floor'
-            ? step === 4 || step === 12
-            : false;
+          : false;
 
       if (snareHit && this.noiseBuffer) {
         const sn = this.ctx.createBufferSource();
@@ -681,7 +1057,7 @@ export class AudioEngine {
         bp.type = 'bandpass';
         bp.frequency.value = 1850;
         const snGain = this.ctx.createGain();
-        snGain.gain.setValueAtTime(0.32, t);
+        snGain.gain.setValueAtTime(0.3, t);
         snGain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
         sn.connect(bp);
         bp.connect(snGain);
@@ -690,7 +1066,6 @@ export class AudioEngine {
         sn.stop(t + 0.13);
       }
 
-      // Sub / Bassline
       const bassHit =
         s.pattern === 'dub-bass'
           ? step === 0 || step === 3 || step === 8 || step === 11
@@ -710,7 +1085,7 @@ export class AudioEngine {
         filter.frequency.setValueAtTime(s.cutoff, t);
         filter.frequency.exponentialRampToValueAtTime(Math.max(90, s.cutoff * 0.25), t + 0.2);
 
-        bassGain.gain.setValueAtTime(0.28 * s.subLevel + 0.1, t);
+        bassGain.gain.setValueAtTime(0.26 * s.subLevel + 0.08, t);
         bassGain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
         bassOsc.connect(filter);
         filter.connect(bassGain);
@@ -719,7 +1094,6 @@ export class AudioEngine {
         bassOsc.stop(t + 0.24);
       }
 
-      // Melodic arp
       if (s.pattern !== 'dub-bass' && (step % 2 === 1 || s.pattern === 'acid-arp')) {
         const arpOsc = this.ctx.createOscillator();
         const arpFilter = this.ctx.createBiquadFilter();
@@ -730,7 +1104,7 @@ export class AudioEngine {
         arpFilter.type = 'lowpass';
         arpFilter.frequency.value = Math.min(8000, s.cutoff * 1.6);
         arpFilter.Q.value = Math.min(12, s.resonance * 0.8);
-        arpGain.gain.setValueAtTime(0.14, t);
+        arpGain.gain.setValueAtTime(0.13, t);
         arpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
         arpOsc.connect(arpFilter);
         arpFilter.connect(arpGain);
@@ -739,7 +1113,6 @@ export class AudioEngine {
         arpOsc.stop(t + 0.19);
       }
 
-      // Hi-hat
       if (this.noiseBuffer && s.pattern !== 'ambient-pulse' && step % 2 === 1) {
         const hat = this.ctx.createBufferSource();
         hat.buffer = this.noiseBuffer;
@@ -747,7 +1120,7 @@ export class AudioEngine {
         hp.type = 'highpass';
         hp.frequency.value = 6800;
         const hg = this.ctx.createGain();
-        hg.gain.setValueAtTime(step % 4 === 2 ? 0.14 : 0.07, t);
+        hg.gain.setValueAtTime(step % 4 === 2 ? 0.12 : 0.06, t);
         hg.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
         hat.connect(hp);
         hp.connect(hg);
@@ -798,6 +1171,8 @@ export class AudioEngine {
         peak: 0,
         vuLeft: 0,
         vuRight: 0,
+        peakDbL: -60,
+        peakDbR: -60,
         beat: false,
         bpm: 0,
         elapsed,
@@ -810,19 +1185,29 @@ export class AudioEngine {
 
     let vuLeft = 0;
     let vuRight = 0;
+    let peakDbL = -60;
+    let peakDbR = -60;
     if (this.analyserL && this.analyserR) {
       this.analyserL.getByteTimeDomainData(this.timeBufferL);
       this.analyserR.getByteTimeDomainData(this.timeBufferR);
       let sL = 0;
       let sR = 0;
+      let pL = 0.0001;
+      let pR = 0.0001;
       for (let i = 0; i < this.timeBufferL.length; i++) {
         const vL = (this.timeBufferL[i] - 128) / 128;
         const vR = (this.timeBufferR[i] - 128) / 128;
+        const aL = Math.abs(vL);
+        const aR = Math.abs(vR);
+        if (aL > pL) pL = aL;
+        if (aR > pR) pR = aR;
         sL += vL * vL;
         sR += vR * vR;
       }
-      vuLeft = Math.min(1, Math.sqrt(sL / this.timeBufferL.length) * 2.4);
-      vuRight = Math.min(1, Math.sqrt(sR / this.timeBufferR.length) * 2.4);
+      vuLeft = Math.min(1, Math.sqrt(sL / this.timeBufferL.length) * 2.2);
+      vuRight = Math.min(1, Math.sqrt(sR / this.timeBufferR.length) * 2.2);
+      peakDbL = Math.max(-60, Math.min(0, Math.round(20 * Math.log10(pL) * 10) / 10));
+      peakDbR = Math.max(-60, Math.min(0, Math.round(20 * Math.log10(pR) * 10) / 10));
     }
 
     const binCount = this.freqBuffer.length;
@@ -843,7 +1228,6 @@ export class AudioEngine {
       const val = this.freqBuffer[i] / 255;
       if (val > peak) peak = val;
 
-      // Positive spectral flux in low/mid band (20Hz..300Hz) for accurate beat onset detection
       if (hz >= 20 && hz <= 320) {
         const diff = val - this.prevFreqSpectrum[i];
         if (diff > 0) spectralFlux += diff;
@@ -873,7 +1257,6 @@ export class AudioEngine {
     }
     const rms = Math.sqrt(sqSum / this.timeBuffer.length);
 
-    // Real adaptive spectral-flux BPM estimator
     const nowMs = performance.now();
     let beat = false;
 
@@ -902,7 +1285,6 @@ export class AudioEngine {
           const intervals: number[] = [];
           for (let i = 1; i < this.beatTimestamps.length; i++) {
             let iv = this.beatTimestamps[i] - this.beatTimestamps[i - 1];
-            // Fold half/double-time beats into natural 65..175 BPM window
             while (iv > 0 && 60000 / iv < 65) iv /= 2;
             while (iv > 0 && 60000 / iv > 175) iv *= 2;
             if (iv >= 340 && iv <= 925) intervals.push(iv);
@@ -931,6 +1313,8 @@ export class AudioEngine {
       peak,
       vuLeft,
       vuRight,
+      peakDbL,
+      peakDbR,
       beat,
       bpm: this.smoothedBpm,
       elapsed,
@@ -941,6 +1325,11 @@ export class AudioEngine {
   public dispose(): void {
     this.stopSynth();
     this.stopMicrophone();
+    try {
+      this.pitchModSource?.stop();
+    } catch {
+      // ignore
+    }
     if (this.ctx && this.ctx.state !== 'closed') {
       void this.ctx.close();
     }

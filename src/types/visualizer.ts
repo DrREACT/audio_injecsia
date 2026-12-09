@@ -35,6 +35,8 @@ export interface EqPresetItem {
   bands64: number[];
 }
 
+export type ChannelRoutingMode = 'stereo' | 'mono' | 'swap' | 'left-only' | 'right-only';
+
 export interface MixerState {
   masterVolume: number;
   muted: boolean;
@@ -44,21 +46,38 @@ export interface MixerState {
   micLevel: number;
   pan: number; // -1 to 1
   stereoWidth: number; // 0 (mono) to 2 (extra wide)
-  swapLR: boolean;
-  mono: boolean;
+  channelMode: ChannelRoutingMode;
+  invertPhaseL: boolean;
+  invertPhaseR: boolean;
+  // Tempo & Pitch (Tonallıq)
+  playbackRate: number; // 0.5 to 2.0
+  preservesPitch: boolean;
+  pitchSemitones: number; // -12 to +12
+  pitchFineCents: number; // -50 to +50
+  crossfadeSec: number; // 0 to 10
+  // DJ Sweep Filter & Tone Enhancers
+  djFilter: number; // -1 (LPF) .. 0 (Off) .. +1 (HPF)
+  djFilterQ: number; // 0.5 to 12
+  subBassEnhance: number; // 0 to 12 dB @ 55Hz
+  clarityExciter: number; // 0 to 12 dB @ 12kHz
+  // 3-Band DJ Isolator
   isolatorLow: number; // -24 to +12 dB
   isolatorMid: number; // -24 to +12 dB
   isolatorHigh: number; // -24 to +12 dB
+  // Dynamics (Compressor + Limiter)
+  compEnabled: boolean;
+  compThreshold: number; // -50 to 0 dB
+  compRatio: number; // 1 to 20
+  compAttackMs: number; // 1 to 100 ms
+  compReleaseMs: number; // 40 to 800 ms
+  compMakeupDb: number; // 0 to 18 dB
+  limiterEnabled: boolean;
+  // Spatial / Time FX
   reverbMix: number; // 0 to 1
   reverbDecay: number; // 0.3 to 4.0 sec
   delayMix: number; // 0 to 1
   delayTimeMs: number; // 40 to 900 ms
   delayFeedback: number; // 0 to 0.85
-  compThreshold: number; // -50 to 0 dB
-  compRatio: number; // 1 to 20
-  limiterEnabled: boolean;
-  playbackRate: number; // 0.5 to 2.0
-  crossfadeSec: number; // 0 to 10
 }
 
 export type SynthPattern = 'four-on-floor' | 'breakbeat' | 'ambient-pulse' | 'acid-arp' | 'dub-bass';
@@ -175,6 +194,8 @@ export interface AudioTelemetry {
   peak: number;
   vuLeft: number;
   vuRight: number;
+  peakDbL: number;
+  peakDbR: number;
   beatDetected: boolean;
   estimatedBpm: number;
   fps: number;
@@ -191,6 +212,8 @@ export interface AudioAnalysisFrame {
   peak: number;
   vuLeft: number;
   vuRight: number;
+  peakDbL: number;
+  peakDbR: number;
   beat: boolean;
   bpm: number;
   elapsed: number;

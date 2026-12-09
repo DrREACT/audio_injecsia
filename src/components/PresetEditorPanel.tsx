@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { isMilkIniText } from '../engines/MilkDropEngine';
+import { CustomSelect } from './ui/CustomSelect';
 import type {
   ClassicMode,
   ClassicPresetConfig,
@@ -523,17 +524,18 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
             <>
               <div>
                 <label className="block text-[var(--text-muted)] mb-1">Pleyer Stil Rejimi</label>
-                <select
+                <CustomSelect
+                  ariaLabel="Pleyer Stil Rejimi"
                   value={parsedClassic.mode}
-                  onChange={(e) => updateClassicField('mode', e.target.value as ClassicMode)}
-                  className="w-full bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-2 text-[var(--text-primary)]"
-                >
-                  <option value="winamp-bars">Winamp Classic Fire Bars</option>
-                  <option value="aimp-vu-mirror">AIMP Analog VU & Mirror</option>
-                  <option value="jetaudio-ribbon">jetAudio Horizon Ribbon</option>
-                  <option value="poweramp-radial">Poweramp Radial Beat Ring</option>
-                  <option value="oscilloscope-xy">Dual Oscilloscope & XY Vector</option>
-                </select>
+                  onChange={(val) => updateClassicField('mode', val as ClassicMode)}
+                  options={[
+                    { value: 'winamp-bars', label: 'Winamp Classic Fire Bars' },
+                    { value: 'aimp-vu-mirror', label: 'AIMP Analog VU & Mirror' },
+                    { value: 'jetaudio-ribbon', label: 'jetAudio Horizon Ribbon' },
+                    { value: 'poweramp-radial', label: 'Poweramp Radial Beat Ring' },
+                    { value: 'oscilloscope-xy', label: 'Dual Oscilloscope & XY Vector' },
+                  ]}
+                />
               </div>
               <ParamSlider label="Zolaq sayı" value={parsedClassic.barCount} min={12} max={128} step={2} onChange={(v) => updateClassicField('barCount', v)} />
               <ParamSlider label="Həssaslıq" value={parsedClassic.sensitivity} min={0.4} max={3.0} step={0.05} onChange={(v) => updateClassicField('sensitivity', v)} />
@@ -566,16 +568,17 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
             <>
               <div>
                 <label className="block text-[var(--text-muted)] mb-1">3D Səhnə</label>
-                <select
+                <CustomSelect
+                  ariaLabel="3D Səhnə"
                   value={parsedSpatial.scene}
-                  onChange={(e) => updateSpatialField('scene', e.target.value as SpatialSceneMode)}
-                  className="w-full bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-2 text-[var(--text-primary)]"
-                >
-                  <option value="terrain-mesh">3D Audio Terrain Mesh</option>
-                  <option value="warp-tunnel">3D Hyperdrive Beat Tunnel</option>
-                  <option value="harmonic-sphere">3D Harmonic Fibonacci Sphere</option>
-                  <option value="cymatic-grid">3D Cymatic Wave Matrix</option>
-                </select>
+                  onChange={(val) => updateSpatialField('scene', val as SpatialSceneMode)}
+                  options={[
+                    { value: 'terrain-mesh', label: '3D Audio Terrain Mesh' },
+                    { value: 'warp-tunnel', label: '3D Hyperdrive Beat Tunnel' },
+                    { value: 'harmonic-sphere', label: '3D Harmonic Fibonacci Sphere' },
+                    { value: 'cymatic-grid', label: '3D Cymatic Wave Matrix' },
+                  ]}
+                />
               </div>
               <ParamSlider label="Sıxlıq" value={parsedSpatial.density} min={10} max={48} step={2} onChange={(v) => updateSpatialField('density', v)} />
               <ParamSlider label="Sürət" value={parsedSpatial.speed} min={0.2} max={3.5} step={0.1} onChange={(v) => updateSpatialField('speed', v)} />

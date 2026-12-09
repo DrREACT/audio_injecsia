@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { Mic, MicOff, Radio, RefreshCw, Sparkles, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Mic, MicOff, Radio, RefreshCw, RotateCcw, Sparkles, X } from 'lucide-react';
+import { CustomSelect } from './ui/CustomSelect';
 import type {
   MicSettings,
   SynthPattern,
@@ -16,6 +17,7 @@ interface ExtrasPanelProps {
   onUpdateSynth: (next: SynthSettings) => void;
   onToggleMic: () => void;
   onUpdateMic: (next: MicSettings) => void;
+  onResetExtras: () => void;
   onClose: () => void;
 }
 
@@ -28,6 +30,7 @@ export const ExtrasPanel: React.FC<ExtrasPanelProps> = ({
   onUpdateSynth,
   onToggleMic,
   onUpdateMic,
+  onResetExtras,
   onClose,
 }) => {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
@@ -46,27 +49,50 @@ export const ExtrasPanel: React.FC<ExtrasPanelProps> = ({
     void loadDevices();
   }, [micRunning]);
 
+  const deviceOptions = useMemo(
+    () => [
+      { value: 'default', label: 'Sistem Default Mikrofonu' },
+      ...devices.map((d, idx) => ({
+        value: d.deviceId || `mic-${idx}`,
+        label: d.label || `Mikrofon #${idx + 1}`,
+      })),
+    ],
+    [devices]
+  );
+
   return (
     <section
       aria-label="Əlavə audio mənbələri (Sintezator və Mikrofon)"
-      className="h-full flex flex-col bg-[var(--bg-canvas)] overflow-y-auto p-2 sm:p-4 lg:p-6"
+      className="h-full flex flex-col bg-[var(--bg-canvas)] overflow-y-auto p-2 sm:p-4"
     >
       <div className="max-w-5xl w-full mx-auto bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-3 sm:p-5 flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
+          <div className="flex items-center gap-2 min-w-0">
             <Sparkles className="w-4 h-4 text-[var(--accent)] shrink-0" />
-            <h2 className="text-sm sm:text-base font-bold text-[var(--text-primary)]">
+            <h2 className="text-sm sm:text-base font-bold text-[var(--text-primary)] truncate">
               Əlavə — Sintezator & Mikrofon Tənzimləmələri
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Əlavə panelini bağla"
-            className="p-1.5 rounded-lg bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)]"
-          >
-            <X className="w-4 h-4" />
-          </button>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onResetExtras}
+              title="Sintezator və mikrofon ayarlarını sıfırla"
+              className="px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--accent)] flex items-center gap-1"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Sıfırla</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Əlavə panelini bağla"
+              className="p-1.5 rounded-lg bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
@@ -90,54 +116,57 @@ export const ExtrasPanel: React.FC<ExtrasPanelProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <label className="block text-[var(--text-muted)] mb-1">Ritm Şablonu</label>
-                <select
+                <CustomSelect
+                  ariaLabel="Ritm şablonu"
                   value={synthSettings.pattern}
-                  onChange={(e) =>
-                    onUpdateSynth({ ...synthSettings, pattern: e.target.value as SynthPattern })
+                  options={[
+                    { value: 'four-on-floor', label: '4/4 Club Groove' },
+                    { value: 'breakbeat', label: 'Breakbeat' },
+                    { value: 'acid-arp', label: 'Acid Arpeggio' },
+                    { value: 'dub-bass', label: 'Dub Sub-Bass' },
+                    { value: 'ambient-pulse', label: 'Ambient Pulse' },
+                  ]}
+                  onChange={(v) =>
+                    onUpdateSynth({ ...synthSettings, pattern: v as SynthPattern })
                   }
-                  className="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-[var(--text-primary)]"
-                >
-                  <option value="four-on-floor">4/4 Club Groove</option>
-                  <option value="breakbeat">Breakbeat</option>
-                  <option value="acid-arp">Acid Arpeggio</option>
-                  <option value="dub-bass">Dub Sub-Bass</option>
-                  <option value="ambient-pulse">Ambient Pulse</option>
-                </select>
+                />
               </div>
 
               <div>
                 <label className="block text-[var(--text-muted)] mb-1">Dalğa Forması</label>
-                <select
+                <CustomSelect
+                  ariaLabel="Dalğa forması"
                   value={synthSettings.waveform}
-                  onChange={(e) =>
-                    onUpdateSynth({ ...synthSettings, waveform: e.target.value as OscillatorType })
+                  options={[
+                    { value: 'sawtooth', label: 'Sawtooth' },
+                    { value: 'square', label: 'Square' },
+                    { value: 'triangle', label: 'Triangle' },
+                    { value: 'sine', label: 'Sine' },
+                  ]}
+                  onChange={(v) =>
+                    onUpdateSynth({ ...synthSettings, waveform: v as OscillatorType })
                   }
-                  className="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-[var(--text-primary)]"
-                >
-                  <option value="sawtooth">Sawtooth</option>
-                  <option value="square">Square</option>
-                  <option value="triangle">Triangle</option>
-                  <option value="sine">Sine</option>
-                </select>
+                />
               </div>
 
               <div>
                 <label className="block text-[var(--text-muted)] mb-1">Musiqi Qamması</label>
-                <select
+                <CustomSelect
+                  ariaLabel="Musiqi qamması"
                   value={synthSettings.scale}
-                  onChange={(e) =>
-                    onUpdateSynth({ ...synthSettings, scale: e.target.value as SynthScale })
+                  options={[
+                    { value: 'minor', label: 'Natural Minor' },
+                    { value: 'dorian', label: 'Dorian' },
+                    { value: 'pentatonic', label: 'Pentatonic' },
+                    { value: 'phrygian', label: 'Phrygian' },
+                  ]}
+                  onChange={(v) =>
+                    onUpdateSynth({ ...synthSettings, scale: v as SynthScale })
                   }
-                  className="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-[var(--text-primary)]"
-                >
-                  <option value="minor">Natural Minor</option>
-                  <option value="dorian">Dorian</option>
-                  <option value="pentatonic">Pentatonic</option>
-                  <option value="phrygian">Phrygian</option>
-                </select>
+                />
               </div>
 
               <div className="space-y-1">
@@ -237,18 +266,12 @@ export const ExtrasPanel: React.FC<ExtrasPanelProps> = ({
                   <span>Yenilə</span>
                 </button>
               </div>
-              <select
+              <CustomSelect
+                ariaLabel="Mikrofon giriş cihazı"
                 value={micSettings.deviceId}
-                onChange={(e) => onUpdateMic({ ...micSettings, deviceId: e.target.value })}
-                className="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-[var(--text-primary)]"
-              >
-                <option value="default">Sistem Default Mikrofonu</option>
-                {devices.map((d, idx) => (
-                  <option key={d.deviceId || idx} value={d.deviceId}>
-                    {d.label || `Mikrofon #${idx + 1}`}
-                  </option>
-                ))}
-              </select>
+                options={deviceOptions}
+                onChange={(v) => onUpdateMic({ ...micSettings, deviceId: v })}
+              />
             </div>
 
             <RangeRow
