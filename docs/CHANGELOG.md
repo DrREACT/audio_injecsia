@@ -1,5 +1,11 @@
 # Dəyişikliklər Tarixçəsi (CHANGELOG)
 
+## [3.1.0] — 2026-12-09 (public/audio Dərhal Aşkarlanma & İstənilən Format Dəstəyi)
+- **Virtual Manifest & Ölü Placeholder-ların Silinməsi (`vite.config.ts`, `src/vite-env.d.ts`, `src/App.tsx`):** Köhnə mövcud olmayan `.wav` fallback siyahısı silindi; `virtual:default-audio-manifest` ilə ilkin renderdə `public/audio/` içindəki real fayllar dərhal yüklənir və silinmiş `activeTrackId` avtomatik aktiv trekə keçirilir.
+- **İstənilən Audio Format Dəstəyi & MIME Başlıqları (`vite.config.ts`, `src/audio/audioFormats.ts`, `LibraryPanel.tsx`):** `scanPublicAudioDir()` qeyri-audio/sistem uzantıları xaric `public/audio/` içindəki bütün audio faylları skan edir, `/audio/*` sorğularına 35+ audio formatı üçün MIME `Content-Type` təyin edir və Kitabxana siyahısında format nişanı (`MP3`, `FLAC`, `WAV` və s.) göstərir.
+- **Canlı Qovluq İzləmə (`App.tsx`):** Açıq səhifədə `public/audio/` qovluğu 3 saniyəlik yüngül sorğu, `focus`, `visibilitychange` və Kitabxana `Default` tabına keçid zamanı avtomatik yenilənir; yeni fayl tapıldıqda bildiriş göstərilir.
+- **Web Audio `decodeAudioData` Fallback (`AudioEngine.ts`, `App.tsx`):** Brauzerin `<audio>` elementinin oxuya bilmədiyi audio fayllar avtomatik olaraq Web Audio `decodeAudioData` buffer pleyeri ilə səsləndirilməyə cəhd olunur.
+
 ## [3.0.0] — 2026-12-09 (Audio INJECSIA V3)
 - **Alt Panel & Marquee Zolağı (`FixedBottomBar.tsx`):** Menyu düyməsi ləğv edildi, bölmə elementləri ikon-düymə şəklində alt panelə yerləşdirildi, trek adı alt panelin üst sərhədinin üzərindəki nazik marquee zolağına daşındı.
 - **Vizualizasiya İdarələri (`VisualizerViewport.tsx`):** Sağ aşağı küncdə 4 düymə (REC, Ekran şəkli, HUD gizlət/göstər, Tam Ekran) yerləşdirildi və HUD vəziyyəti yaddaşa bağlandı.

@@ -5,6 +5,8 @@ import {
   DEFAULT_MIXER_STATE,
   DEFAULT_SYNTH_SETTINGS,
 } from './audio/AudioEngine';
+import { DEFAULT_AUDIO_MANIFEST } from 'virtual:default-audio-manifest';
+import { extractFormatTag, isAudioFile } from './audio/audioFormats';
 import { BUILTIN_EQ_PRESETS, getPresetBandsForCount } from './audio/eqPresets';
 import {
   loadUserFileTracksFromDb,
@@ -63,7 +65,30 @@ const STORAGE_CUSTOM_EQ_KEY = 'injecsia_custom_eq_v2';
 const STORAGE_USER_URLS_KEY = 'injecsia_user_urls_v3';
 const STORAGE_APP_SETTINGS_KEY = 'injecsia_app_settings_v3';
 
-const AUDIO_EXTENSIONS = ['.mp3', '.wav', '.ogg', '.flac', '.m4a', '.aac', '.opus', '.webm'];
+interface DefaultAudioManifestItem {
+  fileName: string;
+  title: string;
+  url: string;
+  fileSize?: number;
+  format?: string;
+}
+
+function mapManifestToTracks(items: DefaultAudioManifestItem[]): AudioTrack[] {
+  return items.map((item, idx) => ({
+    id: `def-${item.fileName}`,
+    title: item.title,
+    artist: 'Audio INJECSIA Default',
+    duration: 0,
+    url: item.url,
+    sourceTab: 'default',
+    origin: 'default',
+    addedAt: idx + 1,
+    fileSize: item.fileSize,
+    mimeType: item.format || extractFormatTag(item.fileName),
+  }));
+}
+
+const INITIAL_DEFAULT_TRACKS: AudioTrack[] = mapManifestToTracks(DEFAULT_AUDIO_MANIFEST);
 
 const DEFAULT_VIDEO_SETTINGS: VideoExportSettings = {
   fps: 30,
@@ -80,46 +105,6 @@ const DEFAULT_AUTOCYCLE_SETTINGS: AutoCycleSettings = {
   intervalSec: 15,
   order: 'sequential',
 };
-
-const FALLBACK_DEFAULT_TRACKS: AudioTrack[] = [
-  {
-    id: 'def-neon_pulse_124bpm.wav',
-    title: 'Neon Pulse (124 BPM)',
-    artist: 'Audio INJECSIA Default',
-    duration: 0,
-    url: '/audio/neon_pulse_124bpm.wav',
-    sourceTab: 'default',
-    origin: 'default',
-    addedAt: 1,
-  },
-  {
-    id: 'def-deep_horizon_100bpm.wav',
-    title: 'Deep Horizon (100 BPM)',
-    artist: 'Audio INJECSIA Default',
-    duration: 0,
-    url: '/audio/deep_horizon_100bpm.wav',
-    sourceTab: 'default',
-    origin: 'default',
-    addedAt: 2,
-  },
-  {
-    id: 'def-cyber_break_136bpm.wav',
-    title: 'Cyber Break (136 BPM)',
-    artist: 'Audio INJECSIA Default',
-    duration: 0,
-    url: '/audio/cyber_break_136bpm.wav',
-    sourceTab: 'default',
-    origin: 'default',
-    addedAt: 3,
-  },
-];
-
-interface DefaultAudioManifestItem {
-  fileName: string;
-  title: string;
-  url: string;
-  fileSize?: number;
-}
 
 interface PersistedAppSettings {
   section?: AppSection;
@@ -170,12 +155,6 @@ function loadSavedUserUrlTracks(): AudioTrack[] {
   } catch {
     return [];
   }
-}
-
-function isAudioFile(file: File): boolean {
-  if (file.type.startsWith('audio/')) return true;
-  const lower = file.name.toLowerCase();
-  return AUDIO_EXTENSIONS.some((ext) => lower.endsWith(ext));
 }
 
 function loadTheme(): ThemeMode {
@@ -472,12 +451,19 @@ export default function App() {
 
   // Audio Library & Playback State
   const [tracks, setTracks] = useState<AudioTrack[]>(() => [
-    ...FALLBACK_DEFAULT_TRACKS,
+    ...INITIAL_DEFAULT_TRACKS,
     ...loadSavedUserUrlTracks(),
   ]);
   const [activeTrackId, setActiveTrackId] = useState<string | null>(
-    FALLBACK_DEFAULT_TRACKS[0]?.id ?? null
+    INITIAL_DEFAULT_TRACKS[0]?.id ?? null
   );
+  const tracksRef = useRef<AudioTrack[]>(tracks);
+  tracksRef.current = tracks;
+  const defaultSignatureRef = useRef<string>(
+    JSON.stringify(DEFAULT_AUDIO_MANIFEST.map((i) => [i.url, i.fileSize ?? 0]))
+  );
+  const bufferModeRef = useRef<boolean>(false);
+
   const [audioSource, setAudioSource] = useState<AudioSourceKind>('file');
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -581,18 +567,18 @@ export default function App() {
         const data = (await res.json()) as DefaultAudioManifestItem[];
         if (!Array.isArray(data)) return;
 
-        const discovered: AudioTrack[] = data.map((item, idx) => ({
-          id: `def-${item.fileName}`,
-          title: item.title,
-          artist: 'Audio INJECSIA Default',
-          duration: 0,
-          url: item.url,
-          sourceTab: 'default',
-          origin: 'default',
-          addedAt: idx + 1,
-          fileSize: item.fileSize,
-          mimeType: item.fileName.split('.').pop()?.toUpperCase(),
-        }));
+        const nextSig = JSON.stringify(data.map((i) => [i.url, i.fileSize ?? 0]));
+        const changed = nextSig !== defaultSignatureRef.current;
+        if (!changed && !showFeedback) {
+          return;
+        }
+        defaultSignatureRef.current = nextSig;
+
+        const prevDefaultUrls = new Set(
+          tracksRef.current.filter((t) => t.sourceTab === 'default').map((t) => t.url)
+        );
+        const discovered = mapManifestToTracks(data);
+        const newFilesCount = discovered.filter((t) => !prevDefaultUrls.has(t.url)).length;
 
         setTracks((prev) => {
           const prevDurByUrl = new Map<string, number>();
@@ -608,12 +594,24 @@ export default function App() {
         });
 
         setActiveTrackId((currId) => {
-          if (!currId && discovered.length > 0) return discovered[0].id;
+          const existsInDiscovered = currId ? discovered.some((t) => t.id === currId) : false;
+          const existsInUser = currId
+            ? tracksRef.current.some((t) => t.sourceTab === 'user' && t.id === currId)
+            : false;
+          if (!currId || (!existsInDiscovered && !existsInUser)) {
+            return (
+              discovered[0]?.id ??
+              tracksRef.current.find((t) => t.sourceTab === 'user')?.id ??
+              null
+            );
+          }
           return currId;
         });
 
         if (showFeedback) {
           notify(`Default qovluğu yeniləndi: ${discovered.length} trek tapıldı.`, 'success');
+        } else if (changed && newFilesCount > 0) {
+          notify(`public/audio qovluğunda ${newFilesCount} yeni audio fayl aşkarlandı.`, 'info');
         }
       } catch {
         if (showFeedback) {
@@ -636,6 +634,33 @@ export default function App() {
       });
     });
   }, [refreshDefaultAudioFolder]);
+
+  // Live watch public/audio via lightweight polling + focus/visibility + tab open
+  useEffect(() => {
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshDefaultAudioFolder(false);
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshDefaultAudioFolder(false);
+      }
+    }, 3000);
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.clearInterval(timer);
+    };
+  }, [refreshDefaultAudioFolder]);
+
+  useEffect(() => {
+    if (section === 'audio' && activeAudioPanel === 'library' && libraryTab === 'default') {
+      void refreshDefaultAudioFolder(false);
+    }
+  }, [section, activeAudioPanel, libraryTab, refreshDefaultAudioFolder]);
 
   // Persist user URL tracks in localStorage
   useEffect(() => {
@@ -732,6 +757,9 @@ export default function App() {
     if (audioElRef.current) {
       audioElRef.current.playbackRate = mixer.playbackRate;
       syncPreservesPitch(audioElRef.current, mixer.preservesPitch);
+    }
+    if (bufferModeRef.current) {
+      audioEngine.setBufferPlaybackRate(mixer.playbackRate);
     }
   }, [audioEngine, mixer]);
 
@@ -839,12 +867,82 @@ export default function App() {
     return tracks.filter((t) => t.sourceTab === targetTab);
   }, [tracks, crossTabPlayback, activeTrack, libraryTab]);
 
+  const advanceAfterEnded = useCallback(() => {
+    const el = audioElRef.current;
+    if (repeatMode === 'one') {
+      if (bufferModeRef.current) {
+        audioEngine.seekBufferPlayback(0, true, mixer.playbackRate, () => advanceAfterEndedRef.current());
+        return;
+      }
+      if (el) {
+        el.currentTime = 0;
+        void el.play();
+      }
+      return;
+    }
+    if (playbackScopeTracks.length === 0) {
+      setIsPlaying(false);
+      return;
+    }
+    const scopeIdx = playbackScopeTracks.findIndex((t) => t.id === activeTrackId);
+    if (shuffle && playbackScopeTracks.length > 1) {
+      let nextIdx = Math.floor(Math.random() * playbackScopeTracks.length);
+      if (nextIdx === scopeIdx) nextIdx = (nextIdx + 1) % playbackScopeTracks.length;
+      setActiveTrackId(playbackScopeTracks[nextIdx].id);
+      return;
+    }
+    if (scopeIdx >= 0 && scopeIdx + 1 < playbackScopeTracks.length) {
+      setActiveTrackId(playbackScopeTracks[scopeIdx + 1].id);
+    } else if (repeatMode === 'all') {
+      setActiveTrackId(playbackScopeTracks[0].id);
+    } else {
+      setIsPlaying(false);
+    }
+  }, [audioEngine, activeTrackId, playbackScopeTracks, repeatMode, shuffle, mixer.playbackRate]);
+
+  const advanceAfterEndedRef = useRef(advanceAfterEnded);
+  advanceAfterEndedRef.current = advanceAfterEnded;
+
+  const tryPlayViaBufferFallback = useCallback(
+    async (track: AudioTrack): Promise<boolean> => {
+      try {
+        const dur = await audioEngine.loadAndPlayBufferFromUrl(
+          track.url,
+          mixer.playbackRate,
+          () => advanceAfterEndedRef.current()
+        );
+        bufferModeRef.current = true;
+        setDuration(dur);
+        setCurrentTime(0);
+        setTracks((prev) => prev.map((t) => (t.id === track.id ? { ...t, duration: dur } : t)));
+        setIsPlaying(true);
+        return true;
+      } catch {
+        bufferModeRef.current = false;
+        return false;
+      }
+    },
+    [audioEngine, mixer.playbackRate]
+  );
+
+  // Sync currentTime progress when Web Audio buffer fallback is playing
+  useEffect(() => {
+    if (!isPlaying || !bufferModeRef.current) return;
+    const id = window.setInterval(() => {
+      if (bufferModeRef.current) {
+        setCurrentTime(audioEngine.getBufferCurrentTime());
+      }
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [audioEngine, isPlaying, activeTrackId]);
+
   // Persistent <audio> event bindings + Crossfade envelope + Isolated Track Advance
   useEffect(() => {
     const el = audioElRef.current;
     if (!el) return;
 
     const onTime = () => {
+      if (bufferModeRef.current) return;
       const t = el.currentTime || 0;
       const d = el.duration || 0;
       setCurrentTime(t);
@@ -865,6 +963,7 @@ export default function App() {
     };
 
     const onMeta = () => {
+      if (bufferModeRef.current) return;
       const dur = Number.isFinite(el.duration) ? el.duration : 0;
       setDuration(dur);
       if (activeTrackId) {
@@ -875,34 +974,27 @@ export default function App() {
     };
 
     const onEnded = () => {
-      if (repeatMode === 'one') {
-        el.currentTime = 0;
-        void el.play();
-        return;
-      }
-      if (playbackScopeTracks.length === 0) {
-        setIsPlaying(false);
-        return;
-      }
-      const scopeIdx = playbackScopeTracks.findIndex((t) => t.id === activeTrackId);
-      if (shuffle && playbackScopeTracks.length > 1) {
-        let nextIdx = Math.floor(Math.random() * playbackScopeTracks.length);
-        if (nextIdx === scopeIdx) nextIdx = (nextIdx + 1) % playbackScopeTracks.length;
-        setActiveTrackId(playbackScopeTracks[nextIdx].id);
-        return;
-      }
-      if (scopeIdx >= 0 && scopeIdx + 1 < playbackScopeTracks.length) {
-        setActiveTrackId(playbackScopeTracks[scopeIdx + 1].id);
-      } else if (repeatMode === 'all') {
-        setActiveTrackId(playbackScopeTracks[0].id);
-      } else {
-        setIsPlaying(false);
-      }
+      if (bufferModeRef.current) return;
+      advanceAfterEndedRef.current();
     };
 
     const onError = () => {
-      setIsPlaying(false);
-      notify('Audio mənbəyi oxuna bilmədi (fayl və ya URL CORS məhdudiyyəti).', 'error');
+      if (bufferModeRef.current) return;
+      const currTrack = tracksRef.current.find((t) => t.id === activeTrackId);
+      if (currTrack && isPlaying) {
+        void tryPlayViaBufferFallback(currTrack).then((ok) => {
+          if (!ok) {
+            setIsPlaying(false);
+            const fmt = currTrack.mimeType || extractFormatTag(currTrack.url);
+            notify(
+              `"${currTrack.title}" (${fmt}) bu brauzerdə dekodlana bilmədi və ya CORS məhdudiyyəti var.`,
+              'error'
+            );
+          }
+        });
+      } else {
+        setIsPlaying(false);
+      }
     };
 
     el.addEventListener('timeupdate', onTime);
@@ -915,7 +1007,7 @@ export default function App() {
       el.removeEventListener('ended', onEnded);
       el.removeEventListener('error', onError);
     };
-  }, [activeTrackId, playbackScopeTracks, repeatMode, shuffle, mixer.crossfadeSec, notify]);
+  }, [activeTrackId, mixer.crossfadeSec, isPlaying, notify, tryPlayViaBufferFallback]);
 
   // Sync <audio> src when activeTrack changes
   useEffect(() => {
@@ -924,22 +1016,34 @@ export default function App() {
 
     const resolvedSrc = new URL(activeTrack.url, window.location.href).href;
     if (el.src !== resolvedSrc) {
+      audioEngine.stopBufferPlayback();
+      bufferModeRef.current = false;
       el.crossOrigin = activeTrack.origin === 'url' ? 'anonymous' : null;
       el.src = activeTrack.url;
       el.playbackRate = mixer.playbackRate;
       syncPreservesPitch(el, mixer.preservesPitch);
+      el.load();
       setCurrentTime(0);
     }
-    if (isPlaying) {
+    if (isPlaying && !bufferModeRef.current) {
       audioEngine.attachAudioElement(el);
       void audioEngine
         .resumeContext()
         .then(() => el.play())
-        .catch(() => {
-          setIsPlaying(false);
+        .catch(async () => {
+          const ok = await tryPlayViaBufferFallback(activeTrack);
+          if (!ok) setIsPlaying(false);
         });
     }
-  }, [activeTrack, audioSource, isPlaying, mixer.playbackRate, mixer.preservesPitch, audioEngine]);
+  }, [
+    activeTrack,
+    audioSource,
+    isPlaying,
+    mixer.playbackRate,
+    mixer.preservesPitch,
+    audioEngine,
+    tryPlayViaBufferFallback,
+  ]);
 
   // Dispose engines & exporters on unmount
   useEffect(() => {
@@ -986,6 +1090,19 @@ export default function App() {
       return;
     }
 
+    if (bufferModeRef.current && audioEngine.isBufferActive()) {
+      await audioEngine.resumeContext();
+      if (isPlaying) {
+        const pos = audioEngine.pauseBufferPlayback();
+        setCurrentTime(pos);
+        setIsPlaying(false);
+      } else {
+        audioEngine.resumeBufferPlayback(mixer.playbackRate, () => advanceAfterEndedRef.current());
+        setIsPlaying(true);
+      }
+      return;
+    }
+
     audioEngine.attachAudioElement(el);
     await audioEngine.resumeContext();
 
@@ -994,6 +1111,7 @@ export default function App() {
       if (el.src !== resolvedSrc) {
         el.crossOrigin = activeTrack.origin === 'url' ? 'anonymous' : null;
         el.src = activeTrack.url;
+        el.load();
       }
       el.playbackRate = mixer.playbackRate;
       syncPreservesPitch(el, mixer.preservesPitch);
@@ -1001,13 +1119,26 @@ export default function App() {
         await el.play();
         setIsPlaying(true);
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Oxutma başladıla bilmədi.', 'error');
+        const ok = await tryPlayViaBufferFallback(activeTrack);
+        if (!ok) {
+          notify(err instanceof Error ? err.message : 'Oxutma başladıla bilmədi.', 'error');
+        }
       }
     } else {
       el.pause();
       setIsPlaying(false);
     }
-  }, [audioEngine, audioSource, activeTrack, mixer.playbackRate, mixer.preservesPitch, synthSettings, notify]);
+  }, [
+    audioEngine,
+    audioSource,
+    activeTrack,
+    isPlaying,
+    mixer.playbackRate,
+    mixer.preservesPitch,
+    synthSettings,
+    notify,
+    tryPlayViaBufferFallback,
+  ]);
 
   const handlePlayTrack = useCallback(
     async (trackId: string) => {
@@ -1017,6 +1148,8 @@ export default function App() {
 
       audioEngine.stopSynth();
       audioEngine.stopMicrophone();
+      audioEngine.stopBufferPlayback();
+      bufferModeRef.current = false;
       setAudioSource('file');
       setActiveTrackId(track.id);
 
@@ -1026,27 +1159,58 @@ export default function App() {
       el.src = track.url;
       el.playbackRate = mixer.playbackRate;
       syncPreservesPitch(el, mixer.preservesPitch);
+      el.load();
       try {
         await el.play();
         setIsPlaying(true);
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Trek oxudula bilmədi.', 'error');
+        const ok = await tryPlayViaBufferFallback(track);
+        if (!ok) {
+          notify(
+            err instanceof Error ? err.message : 'Trek bu brauzer formatında oxudula bilmədi.',
+            'error'
+          );
+        }
       }
     },
-    [tracks, audioEngine, mixer.playbackRate, mixer.preservesPitch, notify]
+    [
+      tracks,
+      audioEngine,
+      mixer.playbackRate,
+      mixer.preservesPitch,
+      notify,
+      tryPlayViaBufferFallback,
+    ]
   );
 
   const handlePrevTrack = useCallback(() => {
     if (playbackScopeTracks.length === 0) return;
-    if (currentTime > 3 && audioElRef.current) {
-      audioElRef.current.currentTime = 0;
-      return;
+    if (currentTime > 3) {
+      if (bufferModeRef.current && audioEngine.isBufferActive()) {
+        audioEngine.seekBufferPlayback(0, isPlaying, mixer.playbackRate, () =>
+          advanceAfterEndedRef.current()
+        );
+        setCurrentTime(0);
+        return;
+      }
+      if (audioElRef.current) {
+        audioElRef.current.currentTime = 0;
+        return;
+      }
     }
     const idx = playbackScopeTracks.findIndex((t) => t.id === activeTrackId);
     const safeIdx = idx >= 0 ? idx : 0;
     const prevIdx = (safeIdx - 1 + playbackScopeTracks.length) % playbackScopeTracks.length;
     void handlePlayTrack(playbackScopeTracks[prevIdx].id);
-  }, [playbackScopeTracks, currentTime, activeTrackId, handlePlayTrack]);
+  }, [
+    playbackScopeTracks,
+    currentTime,
+    activeTrackId,
+    handlePlayTrack,
+    audioEngine,
+    isPlaying,
+    mixer.playbackRate,
+  ]);
 
   const handleNextTrack = useCallback(() => {
     if (playbackScopeTracks.length === 0) return;
@@ -1101,7 +1265,13 @@ export default function App() {
     bindHandler('previoustrack', handlePrevTrack);
     bindHandler('nexttrack', handleNextTrack);
     bindHandler('seekto', (details) => {
-      if (details.seekTime !== undefined && audioElRef.current) {
+      if (details.seekTime === undefined) return;
+      if (bufferModeRef.current && audioEngine.isBufferActive()) {
+        audioEngine.seekBufferPlayback(details.seekTime, isPlaying, mixer.playbackRate, () =>
+          advanceAfterEndedRef.current()
+        );
+        setCurrentTime(details.seekTime);
+      } else if (audioElRef.current) {
         audioElRef.current.currentTime = details.seekTime;
         setCurrentTime(details.seekTime);
       }
@@ -1704,6 +1874,13 @@ export default function App() {
                 onAddUrl={handleAddUrlTrack}
                 onRefreshDefaultFolder={() => void refreshDefaultAudioFolder(true)}
                 onSeek={(time) => {
+                  if (bufferModeRef.current && audioEngine.isBufferActive()) {
+                    audioEngine.seekBufferPlayback(time, isPlaying, mixer.playbackRate, () =>
+                      advanceAfterEndedRef.current()
+                    );
+                    setCurrentTime(time);
+                    return;
+                  }
                   if (audioElRef.current) {
                     audioElRef.current.currentTime = time;
                     setCurrentTime(time);

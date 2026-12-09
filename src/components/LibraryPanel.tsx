@@ -15,6 +15,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { AUDIO_ACCEPT_ATTR, extractFormatTag } from '../audio/audioFormats';
 import { CustomSelect } from './ui/CustomSelect';
 import type { AudioTrack, RepeatMode } from '../types/visualizer';
 
@@ -153,7 +154,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         ref={filePickerRef}
         type="file"
         multiple
-        accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac,.opus,.webm"
+        accept={AUDIO_ACCEPT_ATTR}
         className="hidden"
         onChange={(e) => {
           if (e.target.files && e.target.files.length > 0) {
@@ -463,13 +464,18 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                       >
                         {track.title}
                       </div>
-                      <div className="text-[11px] text-[var(--text-muted)] truncate">
-                        {track.artist} ·{' '}
-                        {track.origin === 'url'
-                          ? 'URL'
-                          : track.origin === 'default'
-                            ? 'Proyekt qovluğu'
-                            : 'Yerli fayl'}
+                      <div className="text-[11px] text-[var(--text-muted)] truncate flex items-center gap-1.5">
+                        <span className="truncate">
+                          {track.artist} ·{' '}
+                          {track.origin === 'url'
+                            ? 'URL'
+                            : track.origin === 'default'
+                              ? 'public/audio'
+                              : 'Yerli fayl'}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[9px] font-semibold text-[var(--text-secondary)] shrink-0">
+                          {track.mimeType || extractFormatTag(track.url)}
+                        </span>
                       </div>
                     </div>
                   </button>

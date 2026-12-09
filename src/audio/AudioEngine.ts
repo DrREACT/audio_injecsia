@@ -168,6 +168,15 @@ export class AudioEngine {
   private micStream: MediaStream | null = null;
   private micSource: MediaStreamAudioSourceNode | null = null;
 
+  // Web Audio decodeAudioData fallback buffer playback
+  private decodedBuffer: AudioBuffer | null = null;
+  private bufferSource: AudioBufferSourceNode | null = null;
+  private bufferStartCtxTime = 0;
+  private bufferOffsetSec = 0;
+  private bufferPlaybackRate = 1.0;
+  private bufferPlaying = false;
+  private bufferOnEnded: (() => void) | null = null;
+
   // Synth scheduler
   private synthTimer: number | null = null;
   private synthStep = 0;
@@ -1322,9 +1331,149 @@ export class AudioEngine {
     };
   }
 
+  private startBufferAtOffset(
+    offsetSec: number,
+    playbackRate: number,
+    onEnded: () => void
+  ): void {
+    const ctx = this.ensureContext();
+    if (!this.decodedBuffer || !this.fileGain) return;
+    if (this.bufferSource) {
+      this.bufferSource.onended = null;
+      try {
+        this.bufferSource.stop();
+        this.bufferSource.disconnect();
+      } catch {
+        // ignore
+      }
+      this.bufferSource = null;
+    }
+
+    const clamped = Math.max(0, Math.min(this.decodedBuffer.duration, offsetSec));
+    const src = ctx.createBufferSource();
+    src.buffer = this.decodedBuffer;
+    src.playbackRate.value = Math.max(0.25, Math.min(4.0, playbackRate));
+    src.connect(this.fileGain);
+
+    this.bufferSource = src;
+    this.bufferOffsetSec = clamped;
+    this.bufferStartCtxTime = ctx.currentTime;
+    this.bufferPlaybackRate = src.playbackRate.value;
+    this.bufferPlaying = true;
+    this.bufferOnEnded = onEnded;
+
+    src.onended = () => {
+      if (this.bufferSource === src && this.bufferPlaying) {
+        this.bufferPlaying = false;
+        this.bufferOffsetSec = 0;
+        this.bufferSource = null;
+        this.bufferOnEnded?.();
+      }
+    };
+
+    src.start(0, clamped);
+  }
+
+  public async loadAndPlayBufferFromUrl(
+    url: string,
+    playbackRate: number,
+    onEnded: () => void
+  ): Promise<number> {
+    this.stopBufferPlayback();
+    const ctx = this.ensureContext();
+    await this.resumeContext();
+    const res = await fetch(url);
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const raw = await res.arrayBuffer();
+    const decoded = await ctx.decodeAudioData(raw.slice(0));
+    this.decodedBuffer = decoded;
+    this.startBufferAtOffset(0, playbackRate, onEnded);
+    return decoded.duration;
+  }
+
+  public getBufferCurrentTime(): number {
+    if (!this.decodedBuffer) return 0;
+    if (!this.bufferPlaying || !this.ctx) return this.bufferOffsetSec;
+    const elapsed = (this.ctx.currentTime - this.bufferStartCtxTime) * this.bufferPlaybackRate;
+    return Math.min(this.decodedBuffer.duration, this.bufferOffsetSec + Math.max(0, elapsed));
+  }
+
+  public pauseBufferPlayback(): number {
+    if (!this.decodedBuffer) return 0;
+    const pos = this.getBufferCurrentTime();
+    this.bufferPlaying = false;
+    this.bufferOffsetSec = pos;
+    if (this.bufferSource) {
+      this.bufferSource.onended = null;
+      try {
+        this.bufferSource.stop();
+        this.bufferSource.disconnect();
+      } catch {
+        // ignore
+      }
+      this.bufferSource = null;
+    }
+    return pos;
+  }
+
+  public resumeBufferPlayback(playbackRate: number, onEnded: () => void): void {
+    if (!this.decodedBuffer) return;
+    this.startBufferAtOffset(this.bufferOffsetSec, playbackRate, onEnded);
+  }
+
+  public seekBufferPlayback(
+    timeSec: number,
+    shouldPlay: boolean,
+    playbackRate: number,
+    onEnded: () => void
+  ): void {
+    if (!this.decodedBuffer) return;
+    const clamped = Math.max(0, Math.min(this.decodedBuffer.duration, timeSec));
+    if (shouldPlay) {
+      this.startBufferAtOffset(clamped, playbackRate, onEnded);
+    } else {
+      this.pauseBufferPlayback();
+      this.bufferOffsetSec = clamped;
+    }
+  }
+
+  public setBufferPlaybackRate(rate: number): void {
+    const safeRate = Math.max(0.25, Math.min(4.0, rate));
+    if (this.bufferPlaying && this.ctx && this.bufferSource) {
+      this.bufferOffsetSec = this.getBufferCurrentTime();
+      this.bufferStartCtxTime = this.ctx.currentTime;
+      this.bufferSource.playbackRate.setTargetAtTime(safeRate, this.ctx.currentTime, 0.015);
+    }
+    this.bufferPlaybackRate = safeRate;
+  }
+
+  public isBufferActive(): boolean {
+    return this.decodedBuffer !== null;
+  }
+
+  public stopBufferPlayback(): void {
+    this.bufferPlaying = false;
+    this.bufferOffsetSec = 0;
+    this.bufferOnEnded = null;
+    if (this.bufferSource) {
+      this.bufferSource.onended = null;
+      try {
+        this.bufferSource.stop();
+        this.bufferSource.disconnect();
+      } catch {
+        // ignore
+      }
+      this.bufferSource = null;
+    }
+    this.decodedBuffer = null;
+  }
+
   public dispose(): void {
     this.stopSynth();
     this.stopMicrophone();
+    this.stopBufferPlayback();
     try {
       this.pitchModSource?.stop();
     } catch {
