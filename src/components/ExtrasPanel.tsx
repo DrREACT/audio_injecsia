@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Mic, MicOff, Radio, RefreshCw, RotateCcw, Sparkles, X } from 'lucide-react';
 import { CustomSelect } from './ui/CustomSelect';
+import { DjCrossfader } from './ui/DjCrossfader';
+import { RotaryKnob } from './ui/RotaryKnob';
 import type {
   MicSettings,
   SynthPattern,
@@ -169,62 +171,68 @@ export const ExtrasPanel: React.FC<ExtrasPanelProps> = ({
                 />
               </div>
 
-              <div className="space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-muted)]">Temp (BPM)</span>
-                  <span className="font-semibold text-[var(--accent)] tabular-nums">
-                    {synthSettings.bpm}
-                  </span>
-                </div>
-                <input
-                  type="range"
+              <div className="flex items-center justify-center sm:justify-start">
+                <DjCrossfader
+                  label="Temp (BPM)"
+                  value={synthSettings.bpm}
                   min={60}
                   max={190}
                   step={1}
-                  value={synthSettings.bpm}
-                  onChange={(e) =>
-                    onUpdateSynth({ ...synthSettings, bpm: Number(e.target.value) })
-                  }
-                  className="studio-range w-full"
+                  defaultValue={124}
+                  unit="BPM"
+                  onChange={(v) => onUpdateSynth({ ...synthSettings, bpm: Math.round(v) })}
                 />
               </div>
             </div>
 
-            <div className="space-y-2.5 pt-1">
-              <RangeRow
-                label="Filtr Kəsimi (Cutoff)"
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
+              <RotaryKnob
+                label="Cutoff"
                 value={synthSettings.cutoff}
-                unit="Hz"
                 min={150}
                 max={7500}
                 step={50}
+                defaultValue={1800}
+                unit="Hz"
+                bipolar={false}
+                size={52}
+                formatValue={(v) => `${Math.round(v)} Hz`}
                 onChange={(v) => onUpdateSynth({ ...synthSettings, cutoff: v })}
               />
-              <RangeRow
+              <RotaryKnob
                 label="Rezonans (Q)"
                 value={synthSettings.resonance}
-                unit=""
                 min={0.5}
                 max={15}
                 step={0.5}
+                defaultValue={3.5}
+                unit=""
+                bipolar={false}
+                size={52}
                 onChange={(v) => onUpdateSynth({ ...synthSettings, resonance: v })}
               />
-              <RangeRow
-                label="Sub-Bass Səviyyəsi"
+              <RotaryKnob
+                label="Sub-Bass"
                 value={Math.round(synthSettings.subLevel * 100)}
-                unit="%"
                 min={0}
                 max={100}
                 step={2}
+                defaultValue={65}
+                unit="%"
+                bipolar={false}
+                size={52}
                 onChange={(v) => onUpdateSynth({ ...synthSettings, subLevel: v / 100 })}
               />
-              <RangeRow
-                label="Swing (Ritmik sürüşmə)"
+              <RotaryKnob
+                label="Swing"
                 value={Math.round(synthSettings.swing * 100)}
-                unit="%"
                 min={0}
                 max={45}
                 step={1}
+                defaultValue={0}
+                unit="%"
+                bipolar={false}
+                size={52}
                 onChange={(v) => onUpdateSynth({ ...synthSettings, swing: v / 100 })}
               />
             </div>
@@ -357,22 +365,13 @@ const RangeRow: React.FC<RangeRowProps> = ({
   step,
   onChange,
 }) => (
-  <div className="space-y-1">
-    <div className="flex justify-between gap-2">
-      <span className="text-[var(--text-secondary)] truncate">{label}</span>
-      <span className="font-semibold text-[var(--accent)] tabular-nums shrink-0">
-        {Number.isInteger(step) ? value : value.toFixed(1)}
-        {unit ? ` ${unit}` : ''}
-      </span>
-    </div>
-    <input
-      type="range"
-      min={min}
-      max={max}
-      step={step}
-      value={value}
-      onChange={(e) => onChange(Number(e.target.value))}
-      className="studio-range w-full"
-    />
-  </div>
+  <DjCrossfader
+    label={label}
+    value={value}
+    unit={unit}
+    min={min}
+    max={max}
+    step={step}
+    onChange={onChange}
+  />
 );

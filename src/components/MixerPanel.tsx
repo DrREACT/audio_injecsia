@@ -2,7 +2,9 @@ import React, { useMemo } from 'react';
 import { AudioWaveform, RotateCcw, Volume2, VolumeX, X } from 'lucide-react';
 import { DEFAULT_MIXER_STATE } from '../audio/AudioEngine';
 import { CustomSelect } from './ui/CustomSelect';
+import { DjCrossfader } from './ui/DjCrossfader';
 import { RotaryKnob } from './ui/RotaryKnob';
+import { VerticalFader } from './ui/VerticalFader';
 import type { ChannelRoutingMode, MixerState } from '../types/visualizer';
 
 interface MixerPresetDef {
@@ -223,68 +225,109 @@ export const MixerPanel: React.FC<MixerPanelProps> = ({
 
         {/* 6 Pro Mixer Modules Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 text-xs">
-          {/* 1. Master & Source Channel Levels */}
-          <div className="bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-xl p-3.5 space-y-3">
-            <div className="flex items-center justify-between font-semibold text-[var(--text-primary)]">
-              <span>1. Əsas Çıxış & Mənbə Kanalları</span>
+          {/* 1. Master & Source Channel Faders (Pioneer / Xone Hardware Deck) */}
+          <div className="bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-xl p-2.5 sm:p-3.5 space-y-3 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-1 font-semibold text-[var(--text-primary)]">
+              <span className="truncate">1. Əsas & Mənbə Faderləri</span>
               <button
                 type="button"
                 onClick={() => onUpdateMixer({ muted: !mixer.muted })}
-                className="p-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)]"
+                className={`dj-led-btn p-1.5 rounded-lg border ${
+                  mixer.muted
+                    ? 'bg-rose-600/90 text-white border-rose-400/50 dj-led-btn-active'
+                    : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)]'
+                }`}
                 aria-label={mixer.muted ? 'Səsi aç' : 'Səsi kəs'}
               >
                 {mixer.muted ? (
-                  <VolumeX className="w-3.5 h-3.5 text-rose-500" />
+                  <VolumeX className="w-3.5 h-3.5 text-white" />
                 ) : (
                   <Volume2 className="w-3.5 h-3.5 text-[var(--accent)]" />
                 )}
               </button>
             </div>
 
-            <MixerSlider
-              label="Master Səs"
-              value={Math.round(mixer.masterVolume * 100)}
-              unit="%"
-              min={0}
-              max={100}
-              step={1}
-              onChange={(v) => onUpdateMixer({ masterVolume: v / 100, muted: v === 0 })}
-            />
-            <MixerSlider
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+              {[
+                {
+                  label: 'Master',
+                  val: Math.round(mixer.masterVolume * 100),
+                  display: `${Math.round(mixer.masterVolume * 100)}%`,
+                  min: 0,
+                  max: 100,
+                  step: 1,
+                  def: 100,
+                  unit: '%',
+                  onCh: (v: number) => onUpdateMixer({ masterVolume: v / 100, muted: v === 0 }),
+                },
+                {
+                  label: 'Fayl',
+                  val: Math.round(mixer.fileLevel * 100),
+                  display: `${Math.round(mixer.fileLevel * 100)}%`,
+                  min: 0,
+                  max: 150,
+                  step: 1,
+                  def: 100,
+                  unit: '%',
+                  onCh: (v: number) => onUpdateMixer({ fileLevel: v / 100 }),
+                },
+                {
+                  label: 'Sintez',
+                  val: Math.round(mixer.synthLevel * 100),
+                  display: `${Math.round(mixer.synthLevel * 100)}%`,
+                  min: 0,
+                  max: 150,
+                  step: 1,
+                  def: 100,
+                  unit: '%',
+                  onCh: (v: number) => onUpdateMixer({ synthLevel: v / 100 }),
+                },
+                {
+                  label: 'Mikrofon',
+                  val: Math.round(mixer.micLevel * 100),
+                  display: `${Math.round(mixer.micLevel * 100)}%`,
+                  min: 0,
+                  max: 150,
+                  step: 1,
+                  def: 100,
+                  unit: '%',
+                  onCh: (v: number) => onUpdateMixer({ micLevel: v / 100 }),
+                },
+              ].map((ch) => (
+                <div
+                  key={ch.label}
+                  className="flex flex-col items-center gap-1.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg py-2 px-1 h-44 min-w-0"
+                >
+                  <span className="text-[10px] font-bold text-[var(--accent)] tabular-nums">
+                    {ch.display}
+                  </span>
+                  <VerticalFader
+                    ariaLabel={ch.label}
+                    value={ch.val}
+                    min={ch.min}
+                    max={ch.max}
+                    step={ch.step}
+                    defaultValue={ch.def}
+                    unit={ch.unit}
+                    onChange={ch.onCh}
+                  />
+                  <span className="text-[10px] text-[var(--text-secondary)] truncate max-w-full">
+                    {ch.label}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <DjCrossfader
               label="Giriş Trim (Input Gain)"
               value={mixer.inputTrim}
               unit="x"
               min={0.2}
               max={2.0}
               step={0.05}
+              defaultValue={1.0}
+              variant="crossfader"
               onChange={(v) => onUpdateMixer({ inputTrim: v })}
-            />
-            <MixerSlider
-              label="Audio Fayl Kanalı"
-              value={Math.round(mixer.fileLevel * 100)}
-              unit="%"
-              min={0}
-              max={150}
-              step={1}
-              onChange={(v) => onUpdateMixer({ fileLevel: v / 100 })}
-            />
-            <MixerSlider
-              label="Sintezator Kanalı"
-              value={Math.round(mixer.synthLevel * 100)}
-              unit="%"
-              min={0}
-              max={150}
-              step={1}
-              onChange={(v) => onUpdateMixer({ synthLevel: v / 100 })}
-            />
-            <MixerSlider
-              label="Mikrofon Kanalı"
-              value={Math.round(mixer.micLevel * 100)}
-              unit="%"
-              min={0}
-              max={150}
-              step={1}
-              onChange={(v) => onUpdateMixer({ micLevel: v / 100 })}
             />
           </div>
 
@@ -694,6 +737,7 @@ interface MixerSliderProps {
   min: number;
   max: number;
   step: number;
+  defaultValue?: number;
   onChange: (val: number) => void;
 }
 
@@ -704,23 +748,21 @@ const MixerSlider: React.FC<MixerSliderProps> = ({
   min,
   max,
   step,
+  defaultValue,
   onChange,
-}) => (
-  <div className="space-y-1">
-    <div className="flex justify-between gap-2">
-      <span className="text-[var(--text-secondary)] truncate">{label}</span>
-      <span className="font-semibold text-[var(--accent)] tabular-nums shrink-0">
-        {Number.isInteger(step) ? value : value.toFixed(2)} {unit}
-      </span>
-    </div>
-    <input
-      type="range"
+}) => {
+  const isBipolar = min < 0 && max > 0;
+  return (
+    <DjCrossfader
+      label={label}
+      value={value}
       min={min}
       max={max}
       step={step}
-      value={value}
-      onChange={(e) => onChange(Number(e.target.value))}
-      className="studio-range w-full"
+      unit={unit}
+      defaultValue={defaultValue ?? (isBipolar ? 0 : min)}
+      variant={isBipolar ? 'crossfader' : 'fader'}
+      onChange={onChange}
     />
-  </div>
-);
+  );
+};

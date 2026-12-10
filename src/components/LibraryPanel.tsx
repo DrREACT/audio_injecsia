@@ -1,10 +1,11 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
+  Download,
   FileAudio,
   FolderOpen,
   Link2,
-  ListEnd,
+  ListPlus,
   Music2,
   RefreshCw,
   Repeat,
@@ -15,8 +16,13 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { AUDIO_ACCEPT_ATTR, extractFormatTag } from '../audio/audioFormats';
+import {
+  AUDIO_ACCEPT_ATTR,
+  getFormatBadgeStyle,
+  normalizeFormatLabel,
+} from '../audio/audioFormats';
 import { CustomSelect } from './ui/CustomSelect';
+import { DjCrossfader } from './ui/DjCrossfader';
 import type { AudioTrack, RepeatMode } from '../types/visualizer';
 
 export type LibraryTab = 'default' | 'user';
@@ -101,7 +107,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       if (filterLayout === 'url' && t.origin !== 'url') return false;
       if (filterLayout === 'short' && t.duration > 0 && t.duration >= 120) return false;
       if (filterLayout === 'long' && t.duration > 0 && t.duration < 120) return false;
-      if (q && !t.title.toLowerCase().includes(q) && !t.artist.toLowerCase().includes(q)) {
+      if (
+        q &&
+        !t.title.toLowerCase().includes(q) &&
+        !t.artist.toLowerCase().includes(q) &&
+        !(t.musicalKey || '').toLowerCase().includes(q)
+      ) {
         return false;
       }
       return true;
@@ -138,10 +149,23 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     setShowUrlForm(false);
   };
 
+  const handleDownloadTrack = (track: AudioTrack) => {
+    const fmt = normalizeFormatLabel(track.format || track.mimeType, track.url).toLowerCase();
+    const safeTitle = track.title.replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '') || 'audio';
+    const ext = fmt && fmt !== 'audio' ? fmt : 'mp3';
+    const a = document.createElement('a');
+    a.href = track.url;
+    a.download = `${safeTitle}.${ext}`;
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
   return (
     <section
       aria-label="Musiqi Kitabxanası"
-      className="h-full flex flex-col bg-[var(--bg-canvas)] overflow-y-auto p-2 sm:p-4"
+      className="h-full flex flex-col bg-[var(--bg-canvas)] overflow-y-auto overflow-x-hidden p-1.5 sm:p-4"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
@@ -178,29 +202,27 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         }}
       />
 
-      <div className="max-w-[1600px] w-full mx-auto bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-3 sm:p-5 flex flex-col gap-3.5 flex-1 min-h-0">
+      <div className="max-w-[1600px] w-full mx-auto bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-2 sm:p-5 flex flex-col gap-2.5 sm:gap-3.5 flex-1 min-h-0">
         {/* Header with Shuffle, Repeat, Cross-Tab Toggle, Reset, Close */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 pb-2.5 border-b border-[var(--border-subtle)]">
+          <div className="flex items-center gap-1.5 min-w-0">
             <Music2 className="w-4 h-4 text-[var(--accent)] shrink-0" />
-            <h2 className="text-sm sm:text-base font-bold text-[var(--text-primary)] truncate">
-              Musiqi Kitabxanası & Pleylist
+            <h2 className="text-xs sm:text-base font-bold text-[var(--text-primary)] truncate">
+              Musiqi Kitabxanası
             </h2>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
               onClick={onToggleShuffle}
               aria-pressed={shuffle}
               title="Qarışıq oxutma (Shuffle)"
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium border flex items-center gap-1 ${
-                shuffle
-                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent font-semibold'
-                  : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
+              className={`px-2 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 dj-led-btn ${
+                shuffle ? 'dj-led-btn-active' : 'text-[var(--text-secondary)]'
               }`}
             >
-              <Shuffle className="w-3.5 h-3.5" />
+              <Shuffle className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">Qarışıq</span>
             </button>
 
@@ -208,16 +230,14 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               type="button"
               onClick={onCycleRepeat}
               title={`Təkrar rejimi: ${repeatMode}`}
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium border flex items-center gap-1 ${
-                repeatMode !== 'off'
-                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent font-semibold'
-                  : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
+              className={`px-2 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 dj-led-btn ${
+                repeatMode !== 'off' ? 'dj-led-btn-active' : 'text-[var(--text-secondary)]'
               }`}
             >
               {repeatMode === 'one' ? (
-                <Repeat1 className="w-3.5 h-3.5" />
+                <Repeat1 className="w-3.5 h-3.5 shrink-0" />
               ) : (
-                <Repeat className="w-3.5 h-3.5" />
+                <Repeat className="w-3.5 h-3.5 shrink-0" />
               )}
               <span className="hidden sm:inline">
                 {repeatMode === 'one' ? 'Bir trek' : repeatMode === 'all' ? 'Hamısı' : 'Təkrar Yox'}
@@ -229,13 +249,11 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               onClick={onToggleCrossTabPlayback}
               aria-pressed={crossTabPlayback}
               title="Default və İstifadəçi siyahıları arasında avtomatik keçid (Açıq / Bağlı)"
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium border flex items-center gap-1 ${
-                crossTabPlayback
-                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent font-semibold'
-                  : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
+              className={`px-2 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 dj-led-btn ${
+                crossTabPlayback ? 'dj-led-btn-active' : 'text-[var(--text-secondary)]'
               }`}
             >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
+              <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden md:inline">
                 {crossTabPlayback ? 'Tab Keçidi: Açıq' : 'Yalnız Cari Tab'}
               </span>
@@ -248,9 +266,9 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 onResetLibrarySettings();
               }}
               title="Kitabxana ayarlarını sıfırla"
-              className="px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--accent)] flex items-center gap-1"
+              className="px-2 py-1 rounded-lg text-[11px] font-medium text-[var(--text-primary)] dj-led-btn flex items-center gap-1"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">Sıfırla</span>
             </button>
 
@@ -258,41 +276,42 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Kitabxananı bağla"
-              className="p-1.5 rounded-lg bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)]"
+              className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] dj-led-btn"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Scrub Bar */}
-        <div className="flex items-center gap-3 bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-3 py-2">
-          <span className="text-xs text-[var(--text-muted)] tabular-nums w-10 text-right">
+        {/* Scrub Bar (DJ Crossfader style — zero native range inputs) */}
+        <div className="flex items-center gap-1.5 sm:gap-3 bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2 sm:px-3 py-1.5">
+          <span className="text-[10px] sm:text-xs text-[var(--text-muted)] tabular-nums w-8 sm:w-10 text-right shrink-0">
             {formatTime(currentTime)}
           </span>
-          <input
-            type="range"
-            min={0}
-            max={duration > 0 ? duration : 100}
-            step={0.1}
-            value={duration > 0 ? currentTime : 0}
-            disabled={duration <= 0}
-            aria-label="Mahnı vaxt çubuğu"
-            onChange={(e) => onSeek(Number(e.target.value))}
-            className="studio-range flex-1 disabled:opacity-40"
-          />
-          <span className="text-xs text-[var(--text-muted)] tabular-nums w-10">
+          <div className="flex-1 min-w-0">
+            <DjCrossfader
+              compact
+              value={duration > 0 ? currentTime : 0}
+              min={0}
+              max={duration > 0 ? duration : 100}
+              step={0.5}
+              disabled={duration <= 0}
+              ariaLabel="Mahnı vaxt çubuğu"
+              onChange={onSeek}
+            />
+          </div>
+          <span className="text-[10px] sm:text-xs text-[var(--text-muted)] tabular-nums w-8 sm:w-10 shrink-0">
             {formatTime(duration)}
           </span>
         </div>
 
         {/* 2 Tabs: Default (Project Folder) vs User */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1 bg-[var(--bg-input)] p-1 rounded-lg border border-[var(--border-subtle)]">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex flex-wrap items-center gap-1 bg-[var(--bg-input)] p-1 rounded-lg border border-[var(--border-subtle)] max-w-full">
             <button
               type="button"
               onClick={() => onChangeTab('default')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+              className={`px-2 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-colors ${
                 activeTab === 'default'
                   ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -303,7 +322,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             <button
               type="button"
               onClick={() => onChangeTab('user')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+              className={`px-2 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-colors ${
                 activeTab === 'user'
                   ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -313,42 +332,45 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1">
             {activeTab === 'default' && (
               <button
                 type="button"
                 onClick={onRefreshDefaultFolder}
                 title="public/audio qovluğunu yenidən skan et"
-                className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--accent)] flex items-center gap-1.5"
+                className="px-2 py-1.5 rounded-lg text-[11px] font-medium text-[var(--text-primary)] dj-led-btn flex items-center gap-1"
               >
-                <RefreshCw className="w-3.5 h-3.5 text-[var(--accent)]" />
-                <span>Qovluğu Yenilə</span>
+                <RefreshCw className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                <span className="hidden min-[240px]:inline">Yenilə</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={() => filePickerRef.current?.click()}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] flex items-center gap-1.5"
+              title="Musiqi faylları əlavə et"
+              className="px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-[var(--accent)] text-[var(--accent-fg)] flex items-center gap-1"
             >
-              <FileAudio className="w-3.5 h-3.5" />
-              <span>Musiqi Əlavə Et</span>
+              <FileAudio className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden min-[260px]:inline">Musiqi</span>
             </button>
             <button
               type="button"
               onClick={() => folderPickerRef.current?.click()}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--accent)] flex items-center gap-1.5"
+              title="Qovluq əlavə et"
+              className="px-2 py-1.5 rounded-lg text-[11px] font-medium text-[var(--text-primary)] dj-led-btn flex items-center gap-1"
             >
-              <FolderOpen className="w-3.5 h-3.5 text-[var(--accent)]" />
-              <span>Qovluq</span>
+              <FolderOpen className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+              <span className="hidden min-[280px]:inline">Qovluq</span>
             </button>
             <button
               type="button"
               onClick={() => setShowUrlForm((v) => !v)}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--accent)] flex items-center gap-1.5"
+              title="URL axını əlavə et"
+              className="px-2 py-1.5 rounded-lg text-[11px] font-medium text-[var(--text-primary)] dj-led-btn flex items-center gap-1"
             >
-              <Link2 className="w-3.5 h-3.5 text-[var(--accent)]" />
-              <span>URL</span>
+              <Link2 className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+              <span className="hidden min-[240px]:inline">URL</span>
             </button>
           </div>
         </div>
@@ -357,7 +379,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         {showUrlForm && (
           <form
             onSubmit={handleUrlSubmit}
-            className="grid grid-cols-1 sm:grid-cols-12 gap-2 bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg p-3"
+            className="grid grid-cols-1 sm:grid-cols-12 gap-2 bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg p-2 sm:p-3"
           >
             <input
               type="url"
@@ -365,14 +387,14 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
               placeholder="https://example.com/track.mp3"
-              className="sm:col-span-6 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md px-2.5 py-1.5 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+              className="sm:col-span-6 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md px-2 py-1.5 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] min-w-0"
             />
             <input
               type="text"
               value={urlTitle}
               onChange={(e) => setUrlTitle(e.target.value)}
               placeholder="Mahnı adı (istəyə görə)"
-              className="sm:col-span-4 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md px-2.5 py-1.5 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+              className="sm:col-span-4 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md px-2 py-1.5 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] min-w-0"
             />
             <button
               type="submit"
@@ -384,19 +406,19 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         )}
 
         {/* Search, CustomSelect Filter Layout, CustomSelect Sort */}
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-          <div className="sm:col-span-5 relative">
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-2">
+          <div className="sm:col-span-5 relative min-w-0">
             <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Mahnı və ya sənətçi axtar..."
-              className="w-full bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg pl-8 pr-3 py-1.5 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+              placeholder="Mahnı, tonallıq axtar..."
+              className="w-full bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] min-w-0"
             />
           </div>
 
-          <div className="sm:col-span-4">
+          <div className="sm:col-span-4 min-w-0">
             <CustomSelect
               ariaLabel="Hazır düzülüş filtri"
               value={filterLayout}
@@ -411,7 +433,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             />
           </div>
 
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-3 min-w-0">
             <CustomSelect
               ariaLabel="Çeşidləmə"
               value={sortBy}
@@ -429,32 +451,41 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         </div>
 
         {/* Track List */}
-        <div className="flex-1 min-h-[160px] overflow-y-auto divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] rounded-xl bg-[var(--bg-input)]">
+        <div className="flex-1 min-h-[140px] overflow-y-auto divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] rounded-xl bg-[var(--bg-input)]">
           {visibleTracks.length === 0 ? (
-            <div className="p-8 text-center text-xs text-[var(--text-muted)]">
+            <div className="p-4 sm:p-8 text-center text-xs text-[var(--text-muted)]">
               {activeTab === 'user'
                 ? 'İstifadəçi siyahısı boşdur. Yuxarıdakı düymələrlə musiqi faylı, qovluq və ya URL əlavə edin.'
-                : 'Axtarışa uyğun default trek tapılmadı. public/audio qovluğuna fayl əlavə etmisinizsə "Qovluğu Yenilə" düyməsini sıxın.'}
+                : 'Axtarışa uyğun default trek tapılmadı. public/audio qovluğuna fayl əlavə etmisinizsə yenilə düyməsini sıxın.'}
             </div>
           ) : (
             visibleTracks.map((track, idx) => {
               const isActive = track.id === activeTrackId;
+              const formatTag = normalizeFormatLabel(track.format || track.mimeType, track.url);
+              const badgeStyle = getFormatBadgeStyle(formatTag);
+              const showArtist =
+                track.origin === 'url'
+                  ? 'URL Axını'
+                  : track.origin === 'file' && track.artist !== 'İstifadəçi Faylı'
+                    ? track.artist
+                    : null;
+
               return (
                 <div
                   key={track.id}
-                  className={`flex items-center justify-between gap-2 px-3 py-2.5 transition-colors ${
+                  className={`flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 px-2 sm:px-3 py-2 transition-colors ${
                     isActive ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--bg-elevated)]'
                   }`}
                 >
                   <button
                     type="button"
                     onClick={() => onPlayTrack(track.id)}
-                    className="flex-1 min-w-0 text-left flex items-center gap-2.5"
+                    className="flex-1 min-w-0 text-left flex items-center gap-2"
                   >
-                    <span className="text-xs tabular-nums w-6 text-right text-[var(--text-muted)] shrink-0">
+                    <span className="text-[11px] tabular-nums w-5 text-right text-[var(--text-muted)] shrink-0">
                       {isActive ? '▶' : `${idx + 1}.`}
                     </span>
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 space-y-1">
                       <div
                         className={`text-xs sm:text-sm truncate ${
                           isActive
@@ -464,24 +495,60 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                       >
                         {track.title}
                       </div>
-                      <div className="text-[11px] text-[var(--text-muted)] truncate flex items-center gap-1.5">
-                        <span className="truncate">
-                          {track.artist} ·{' '}
-                          {track.origin === 'url'
-                            ? 'URL'
-                            : track.origin === 'default'
-                              ? 'public/audio'
-                              : 'Yerli fayl'}
+
+                      {/* Real Audio Metadata Badges + Distinct Per-Format Color Badge */}
+                      <div className="flex flex-wrap items-center gap-1 text-[10px] leading-none">
+                        <span
+                          style={badgeStyle}
+                          className="px-1.5 py-0.5 rounded border font-bold tracking-wide shrink-0"
+                        >
+                          {formatTag}
                         </span>
-                        <span className="px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[9px] font-semibold text-[var(--text-secondary)] shrink-0">
-                          {track.mimeType || extractFormatTag(track.url)}
-                        </span>
+
+                        {showArtist && (
+                          <span className="text-[var(--text-muted)] truncate max-w-[140px]">
+                            {showArtist}
+                          </span>
+                        )}
+
+                        {track.musicalKey && (
+                          <span
+                            title="Aşkarlanmış Tonallıq"
+                            className="px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] font-semibold shrink-0"
+                          >
+                            {track.musicalKey}
+                          </span>
+                        )}
+
+                        {typeof track.bpm === 'number' && track.bpm > 0 && (
+                          <span
+                            title="Ölçülmüş Temp (BPM)"
+                            className="px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] font-semibold tabular-nums shrink-0"
+                          >
+                            {track.bpm} BPM
+                          </span>
+                        )}
+
+                        {typeof track.gainDb === 'number' && Number.isFinite(track.gainDb) && (
+                          <span
+                            title="İnteqrasiya edilmiş Səs Səviyyəsi (Gain)"
+                            className="px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-muted)] tabular-nums shrink-0"
+                          >
+                            {track.gainDb > 0 ? `+${track.gainDb.toFixed(1)}` : track.gainDb.toFixed(1)} dB
+                          </span>
+                        )}
+
+                        {track.analysisStatus === 'pending' && (
+                          <span className="text-[10px] text-[var(--text-muted)] italic">
+                            Analiz...
+                          </span>
+                        )}
                       </div>
                     </div>
                   </button>
 
-                  <div className="flex items-center gap-1 shrink-0">
-                    <span className="text-xs text-[var(--text-muted)] tabular-nums mr-1 hidden sm:inline">
+                  <div className="flex items-center gap-0.5 sm:gap-1 shrink-0 ml-auto">
+                    <span className="text-[11px] text-[var(--text-muted)] tabular-nums mr-1 hidden min-[240px]:inline">
                       {formatTime(track.duration)}
                     </span>
 
@@ -492,7 +559,17 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                       aria-label={`${track.title} növbəti oxunan təyin et`}
                       className="p-1.5 rounded-md text-[var(--text-secondary)] hover:text-[var(--accent)] hover:bg-[var(--bg-surface)]"
                     >
-                      <ListEnd className="w-3.5 h-3.5" />
+                      <ListPlus className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadTrack(track)}
+                      title="Faylı endir"
+                      aria-label={`${track.title} endir`}
+                      className="p-1.5 rounded-md text-[var(--text-secondary)] hover:text-[var(--accent)] hover:bg-[var(--bg-surface)]"
+                    >
+                      <Download className="w-3.5 h-3.5" />
                     </button>
 
                     {track.sourceTab === 'user' && (

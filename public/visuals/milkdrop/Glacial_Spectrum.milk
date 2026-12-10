@@ -1,0 +1,57 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+fRating=4.500
+fGammaAdj=1.800
+fDecay=0.975
+fVideoEchoZoom=1.007
+fVideoEchoAlpha=0.320
+nVideoEchoOrientation=1
+nWaveMode=7
+bAdditiveWaves=1
+bWaveDots=0
+bWaveThick=1
+bModWaveAlphaByVolume=1
+bMaximizeWaveColor=1
+bTexWrap=1
+bDarkenCenter=0
+fWaveAlpha=1.350
+fWaveScale=1.220
+fWaveSmoothing=0.600
+fWarpAnimSpeed=1.000
+fWarpScale=1.331
+fZoomExponent=1.00000
+zoom=1.01600
+rot=0.01000
+cx=0.500
+cy=0.500
+warp=0.03500
+wave_r=0.450
+wave_g=0.800
+wave_b=1.000
+per_frame_1=wave_r = 0.55 + 0.45*sin(time*1.3 + bass);
+per_frame_2=wave_g = 0.65 + 0.35*cos(time*0.9 + mid);
+per_frame_3=wave_b = 0.80 + 0.20*sin(time*1.7 + treb);
+per_frame_4=rot = rot + 0.02*sin(time*0.6) + 0.015*bass_att;
+per_frame_5=zoom = zoom + 0.02*bass_att;
+warp_1=shader_body
+warp_2={
+warp_3=    float2 d = uv - float2(0.5, 0.5);
+warp_4=    float2 flow = float2(-d.y, d.x) * (0.004 + 0.008 * bass);
+warp_5=    float2 sample_uv = lerp(uv_orig, uv + flow, 0.72);
+warp_6=    ret = tex2D(sampler_main, sample_uv).xyz * 0.965;
+warp_7=    float r = length(d) + 0.001;
+warp_8=    float pulse = 0.015 * sin(r * 24.0 - time * 3.0);
+warp_9=    ret += float3(0.02, 0.05, 0.08) * (0.5 + pulse + bass * 0.4);
+warp_10=}
+comp_1=shader_body
+comp_2={
+comp_3=    float3 base = GetPixel(uv);
+comp_4=    float3 blur1 = GetBlur1(uv);
+comp_5=    float3 glow = base + blur1 * (0.45 + 0.35 * treb);
+comp_6=    float2 p = uv - 0.5;
+comp_7=    float vig = 1.0 - dot(p, p) * 0.45;
+comp_8=    ret = glow * vig;
+comp_9=}

@@ -1,0 +1,324 @@
+import type { AudioTrack } from '../types/visualizer';
+
+export interface TrackAnalysisResult {
+  bpm: number;
+  musicalKey: string;
+  gainDb: number;
+}
+
+const STORAGE_ANALYSIS_CACHE_KEY = 'injecsia_track_analysis_v1';
+const MAX_ANALYZE_BYTES = 50 * 1024 * 1024; // 50 MB guard for safe browser memory
+
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
+
+// Krumhansl-Schmuckler tonal key profiles
+const MAJOR_PROFILE = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+const MINOR_PROFILE = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+
+let sharedDecodeCtx: AudioContext | null = null;
+
+function getDecodeContext(): AudioContext {
+  if (!sharedDecodeCtx) {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    sharedDecodeCtx = new AudioCtx();
+  }
+  return sharedDecodeCtx;
+}
+
+function getCacheSignature(track: AudioTrack): string {
+  const cleanUrl = track.url.startsWith('blob:') ? 'blob' : track.url.split('?')[0];
+  return `${track.title}|${track.origin}|${track.fileSize || 0}|${cleanUrl}`;
+}
+
+function loadAnalysisCache(): Record<string, TrackAnalysisResult> {
+  try {
+    const raw = localStorage.getItem(STORAGE_ANALYSIS_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, TrackAnalysisResult>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveAnalysisCache(sig: string, result: TrackAnalysisResult): void {
+  try {
+    const cache = loadAnalysisCache();
+    cache[sig] = result;
+    const keys = Object.keys(cache);
+    if (keys.length > 140) {
+      for (const oldKey of keys.slice(0, keys.length - 140)) {
+        delete cache[oldKey];
+      }
+    }
+    localStorage.setItem(STORAGE_ANALYSIS_CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // ignore storage quota
+  }
+}
+
+export function getCachedTrackAnalysis(track: AudioTrack): TrackAnalysisResult | null {
+  const sig = getCacheSignature(track);
+  const cache = loadAnalysisCache();
+  const hit = cache[sig];
+  if (hit && typeof hit.bpm === 'number' && typeof hit.musicalKey === 'string' && typeof hit.gainDb === 'number') {
+    return hit;
+  }
+  return null;
+}
+
+function mixToMonoSlice(buffer: AudioBuffer, maxSeconds = 75): { mono: Float32Array; sampleRate: number } {
+  const sr = buffer.sampleRate;
+  const totalLen = buffer.length;
+  const maxSamples = Math.min(totalLen, Math.floor(sr * maxSeconds));
+  const startSample = totalLen > maxSamples ? Math.floor((totalLen - maxSamples) * 0.25) : 0;
+
+  const mono = new Float32Array(maxSamples);
+  const channels = buffer.numberOfChannels;
+  const scale = 1 / Math.max(1, channels);
+  for (let ch = 0; ch < channels; ch++) {
+    const data = buffer.getChannelData(ch);
+    for (let i = 0; i < maxSamples; i++) {
+      mono[i] += data[startSample + i] * scale;
+    }
+  }
+  return { mono, sampleRate: sr };
+}
+
+function computeIntegratedGainDb(buffer: AudioBuffer): number {
+  const channels = buffer.numberOfChannels;
+  const sr = buffer.sampleRate;
+  const hop = Math.max(256, Math.floor(sr * 0.1));
+  const len = buffer.length;
+  const frameEnergies: number[] = [];
+
+  for (let start = 0; start < len; start += hop) {
+    const end = Math.min(len, start + hop);
+    const count = end - start;
+    if (count <= 0) break;
+    let sumSq = 0;
+    for (let ch = 0; ch < channels; ch++) {
+      const data = buffer.getChannelData(ch);
+      for (let i = start; i < end; i += 2) {
+        const v = data[i];
+        sumSq += v * v;
+      }
+    }
+    const avg = sumSq / (channels * Math.max(1, count / 2));
+    if (avg > 1e-6) {
+      frameEnergies.push(avg);
+    }
+  }
+
+  if (frameEnergies.length === 0) return -36.0;
+  // Simple relative gate: average energy above -10 dB of mean energy
+  const meanEnergy = frameEnergies.reduce((a, b) => a + b, 0) / frameEnergies.length;
+  const gate = meanEnergy * 0.1;
+  let gatedSum = 0;
+  let gatedCount = 0;
+  for (let i = 0; i < frameEnergies.length; i++) {
+    if (frameEnergies[i] >= gate) {
+      gatedSum += frameEnergies[i];
+      gatedCount++;
+    }
+  }
+  const finalEnergy = gatedCount > 0 ? gatedSum / gatedCount : meanEnergy;
+  const db = 10 * Math.log10(Math.max(1e-7, finalEnergy));
+  return Math.round(Math.max(-36, Math.min(0, db)) * 10) / 10;
+}
+
+function estimateBpm(mono: Float32Array, sampleRate: number): number {
+  // Compute half-wave rectified energy onset envelope with ~20ms step
+  const frameSize = Math.max(256, Math.floor(sampleRate * 0.023));
+  const hopSize = Math.max(128, Math.floor(sampleRate * 0.0116)); // ~86.1 Hz envelope
+  const envRate = sampleRate / hopSize;
+  const frameCount = Math.floor((mono.length - frameSize) / hopSize);
+  if (frameCount < 100) return 120;
+
+  const energies = new Float32Array(frameCount);
+  // Subtle low-pass focus via single-pole IIR to emphasize kick/snare pulse
+  let lp = 0;
+  const alpha = 0.14;
+  for (let f = 0; f < frameCount; f++) {
+    const offset = f * hopSize;
+    let sum = 0;
+    for (let i = 0; i < frameSize; i += 2) {
+      const s = mono[offset + i];
+      lp += alpha * (s - lp);
+      sum += lp * lp;
+    }
+    energies[f] = Math.sqrt(sum / (frameSize / 2));
+  }
+
+  // Onset flux (positive energy differences)
+  const flux = new Float32Array(frameCount);
+  let meanFlux = 0;
+  for (let f = 1; f < frameCount; f++) {
+    const diff = energies[f] - energies[f - 1];
+    flux[f] = diff > 0 ? diff : 0;
+    meanFlux += flux[f];
+  }
+  meanFlux /= frameCount;
+  for (let f = 0; f < frameCount; f++) {
+    flux[f] = Math.max(0, flux[f] - meanFlux * 0.6);
+  }
+
+  // Autocorrelation across 62..188 BPM
+  let bestBpm = 120;
+  let bestScore = -Infinity;
+  const bpmScores: { bpm: number; score: number }[] = [];
+
+  for (let bpm = 64; bpm <= 186; bpm += 1) {
+    const lag = Math.round((60 * envRate) / bpm);
+    if (lag <= 2 || lag >= frameCount / 2) continue;
+
+    let corr = 0;
+    const limit = frameCount - lag;
+    for (let i = 0; i < limit; i++) {
+      corr += flux[i] * flux[i + lag];
+    }
+    // Slight harmonic reinforcement at 2x lag for steady meter
+    const lag2 = lag * 2;
+    if (lag2 < frameCount) {
+      let corr2 = 0;
+      const limit2 = frameCount - lag2;
+      for (let i = 0; i < limit2; i++) {
+        corr2 += flux[i] * flux[i + lag2];
+      }
+      corr += corr2 * 0.35;
+    }
+    // Natural tempo prior around 95..140 BPM to resolve half/double-time ambiguity
+    const tempoPrior = 1 - 0.18 * Math.pow((bpm - 118) / 70, 2);
+    const weighted = (corr / limit) * tempoPrior;
+    bpmScores.push({ bpm, score: weighted });
+    if (weighted > bestScore) {
+      bestScore = weighted;
+      bestBpm = bpm;
+    }
+  }
+
+  // Double/half check for half-time traps (< 78 BPM when 2*bpm is strong)
+  if (bestBpm < 82) {
+    const dbl = bpmScores.find((x) => Math.abs(x.bpm - bestBpm * 2) <= 1);
+    if (dbl && dbl.score >= bestScore * 0.78) {
+      bestBpm = dbl.bpm;
+    }
+  }
+
+  return Math.round(bestBpm);
+}
+
+function estimateMusicalKey(mono: Float32Array, sampleRate: number): string {
+  const chroma = new Float64Array(12);
+  // Precompute target MIDI notes C2 (36) to B4 (71) -> 36 pitches
+  const midiNotes: { pc: number; omega: number }[] = [];
+  for (let midi = 36; midi <= 71; midi++) {
+    const freq = 440 * Math.pow(2, (midi - 69) / 12);
+    if (freq < sampleRate * 0.42) {
+      midiNotes.push({
+        pc: midi % 12,
+        omega: (2 * Math.PI * freq) / sampleRate,
+      });
+    }
+  }
+
+  const winLen = Math.min(4096, mono.length);
+  if (winLen < 1024) return 'C maj';
+  const step = Math.max(winLen, Math.floor(mono.length / 22));
+  const cosCache = midiNotes.map((n) => 2 * Math.cos(n.omega));
+
+  for (let start = 0; start + winLen <= mono.length; start += step) {
+    // Frame energy skip for silence
+    let e = 0;
+    for (let i = 0; i < winLen; i += 4) {
+      const v = mono[start + i];
+      e += v * v;
+    }
+    if (e < 0.001) continue;
+
+    // Goertzel magnitude squared for each note across the window (decimated by 2x if sr >= 44100)
+    for (let p = 0; p < midiNotes.length; p++) {
+      const coeff = cosCache[p];
+      let s1 = 0;
+      let s2 = 0;
+      for (let i = 0; i < winLen; i++) {
+        // Simple Hann-ish edge taper skipped for speed; Goertzel accumulates across 4096 samples
+        const s0 = mono[start + i] + coeff * s1 - s2;
+        s2 = s1;
+        s1 = s0;
+      }
+      const power = Math.max(0, s1 * s1 + s2 * s2 - coeff * s1 * s2);
+      chroma[midiNotes[p].pc] += Math.sqrt(power);
+    }
+  }
+
+  // Normalize chroma
+  let chromaSum = 0;
+  for (let i = 0; i < 12; i++) chromaSum += chroma[i];
+  if (chromaSum <= 1e-6) return 'C maj';
+  for (let i = 0; i < 12; i++) chroma[i] /= chromaSum;
+
+  const meanChroma = 1 / 12;
+  const correlate = (profile: number[], rootShift: number) => {
+    const pMean = profile.reduce((a, b) => a + b, 0) / 12;
+    let num = 0;
+    let denA = 0;
+    let denB = 0;
+    for (let i = 0; i < 12; i++) {
+      const c = chroma[(i + rootShift) % 12] - meanChroma;
+      const p = profile[i] - pMean;
+      num += c * p;
+      denA += c * c;
+      denB += p * p;
+    }
+    return num / Math.max(1e-9, Math.sqrt(denA * denB));
+  };
+
+  let bestKey = 'C maj';
+  let bestCorr = -Infinity;
+  for (let root = 0; root < 12; root++) {
+    const majCorr = correlate(MAJOR_PROFILE, root);
+    if (majCorr > bestCorr) {
+      bestCorr = majCorr;
+      bestKey = `${NOTE_NAMES[root]} maj`;
+    }
+    const minCorr = correlate(MINOR_PROFILE, root);
+    if (minCorr > bestCorr) {
+      bestCorr = minCorr;
+      bestKey = `${NOTE_NAMES[root]} min`;
+    }
+  }
+  return bestKey;
+}
+
+export async function analyzeTrackAudio(
+  track: AudioTrack,
+  signal?: AbortSignal
+): Promise<TrackAnalysisResult | null> {
+  const cached = getCachedTrackAnalysis(track);
+  if (cached) return cached;
+
+  if (track.fileSize && track.fileSize > MAX_ANALYZE_BYTES) {
+    return null;
+  }
+
+  const res = await fetch(track.url, { signal, mode: 'cors' });
+  if (!res.ok) return null;
+  const buf = await res.arrayBuffer();
+  if (buf.byteLength > MAX_ANALYZE_BYTES || signal?.aborted) return null;
+
+  const ctx = getDecodeContext();
+  const decoded = await ctx.decodeAudioData(buf);
+  if (signal?.aborted) return null;
+
+  const gainDb = computeIntegratedGainDb(decoded);
+  const { mono, sampleRate } = mixToMonoSlice(decoded, 65);
+  const bpm = estimateBpm(mono, sampleRate);
+  const musicalKey = estimateMusicalKey(mono, sampleRate);
+
+  const result: TrackAnalysisResult = { bpm, musicalKey, gainDb };
+  saveAnalysisCache(getCacheSignature(track), result);
+  return result;
+}

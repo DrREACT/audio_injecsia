@@ -1,0 +1,15 @@
+{
+  "engine": "spatial3d",
+  "name": "3D Cymatic Wave Matrix",
+  "scene": "cymatic-grid",
+  "density": 26,
+  "speed": 1,
+  "reactivity": 1.45,
+  "fov": 400,
+  "particleSize": 2.8,
+  "primaryColor": "#10b981",
+  "secondaryColor": "#f59e0b",
+  "backgroundColor": "#070a0f",
+  "wireframe": false,
+  "bloom": 10
+}

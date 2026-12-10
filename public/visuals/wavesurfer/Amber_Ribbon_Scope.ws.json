@@ -1,0 +1,17 @@
+{
+  "engine": "wavesurfer",
+  "name": "WaveSurfer Amber Ribbon Scope",
+  "mode": "neon-ribbon",
+  "waveColor": "#475569",
+  "progressColor": "#f97316",
+  "cursorColor": "#38bdf8",
+  "backgroundColor": "#080a0f",
+  "barWidth": 2,
+  "barGap": 1,
+  "barRadius": 2,
+  "barHeight": 1.2,
+  "normalize": true,
+  "glow": 16,
+  "reactivity": 1.3,
+  "splitChannels": false
+}

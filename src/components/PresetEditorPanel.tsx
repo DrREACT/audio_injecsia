@@ -14,7 +14,9 @@ import {
 } from 'lucide-react';
 import { isMilkIniText } from '../engines/MilkDropEngine';
 import { CustomSelect } from './ui/CustomSelect';
+import { DjCrossfader } from './ui/DjCrossfader';
 import type {
+  AudioMotionPresetConfig,
   ClassicMode,
   ClassicPresetConfig,
   EngineDiagnostic,
@@ -23,6 +25,8 @@ import type {
   SpatialPresetConfig,
   SpatialSceneMode,
   VisualizerPreset,
+  WaveSurferDisplayMode,
+  WaveSurferPresetConfig,
 } from '../types/visualizer';
 
 interface PresetEditorPanelProps {
@@ -206,12 +210,99 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
     onChangeCode(JSON.stringify({ ...parsedClassic, [key]: val }, null, 2));
   };
 
+  const parsedWaveSurfer = useMemo<WaveSurferPresetConfig | null>(() => {
+    if (preset.engine !== 'wavesurfer') return null;
+    try {
+      const obj = JSON.parse(code) as Partial<WaveSurferPresetConfig>;
+      if (obj && typeof obj === 'object') {
+        return {
+          engine: 'wavesurfer',
+          name: obj.name || preset.name,
+          mode: (obj.mode as WaveSurferDisplayMode) || 'bars',
+          waveColor: obj.waveColor || '#1e293b',
+          progressColor: obj.progressColor || '#06b6d4',
+          cursorColor: obj.cursorColor || '#f97316',
+          backgroundColor: obj.backgroundColor || '#070b12',
+          barWidth: Number(obj.barWidth ?? 4),
+          barGap: Number(obj.barGap ?? 2),
+          barRadius: Number(obj.barRadius ?? 3),
+          barHeight: Number(obj.barHeight ?? 1.15),
+          normalize: Boolean(obj.normalize ?? true),
+          glow: Number(obj.glow ?? 12),
+          reactivity: Number(obj.reactivity ?? 1.2),
+          splitChannels: Boolean(obj.splitChannels ?? false),
+        };
+      }
+    } catch {
+      // typing
+    }
+    return preset.parsedWaveSurfer ?? null;
+  }, [code, preset]);
+
+  const parsedAudioMotion = useMemo<AudioMotionPresetConfig | null>(() => {
+    if (preset.engine !== 'audiomotion') return null;
+    try {
+      const obj = JSON.parse(code) as Partial<AudioMotionPresetConfig>;
+      if (obj && typeof obj === 'object') {
+        return {
+          engine: 'audiomotion',
+          name: obj.name || preset.name,
+          mode: Number(obj.mode ?? 3),
+          gradient: obj.gradient || 'prism',
+          radial: Boolean(obj.radial ?? false),
+          radialInvert: Boolean(obj.radialInvert ?? false),
+          radius: Number(obj.radius ?? 0.35),
+          spinSpeed: Number(obj.spinSpeed ?? 0),
+          mirror: (obj.mirror === -1 || obj.mirror === 1 ? obj.mirror : 0) as -1 | 0 | 1,
+          reflexRatio: Number(obj.reflexRatio ?? 0.28),
+          reflexAlpha: Number(obj.reflexAlpha ?? 0.35),
+          ledBars: Boolean(obj.ledBars ?? true),
+          lumiBars: Boolean(obj.lumiBars ?? false),
+          outlineBars: Boolean(obj.outlineBars ?? false),
+          roundBars: Boolean(obj.roundBars ?? false),
+          alphaBars: Boolean(obj.alphaBars ?? false),
+          showPeaks: Boolean(obj.showPeaks ?? true),
+          peakLine: Boolean(obj.peakLine ?? false),
+          showScaleX: Boolean(obj.showScaleX ?? true),
+          frequencyScale: obj.frequencyScale || 'log',
+          channelLayout: obj.channelLayout || 'single',
+          smoothing: Number(obj.smoothing ?? 0.72),
+          barSpace: Number(obj.barSpace ?? 0.25),
+          minFreq: Number(obj.minFreq ?? 20),
+          maxFreq: Number(obj.maxFreq ?? 20000),
+          bgAlpha: Number(obj.bgAlpha ?? 0.92),
+          showBgColor: Boolean(obj.showBgColor ?? true),
+          backgroundColor: obj.backgroundColor || '#06090f',
+        };
+      }
+    } catch {
+      // typing
+    }
+    return preset.parsedAudioMotion ?? null;
+  }, [code, preset]);
+
   const updateSpatialField = <K extends keyof SpatialPresetConfig>(
     key: K,
     val: SpatialPresetConfig[K]
   ) => {
     if (!parsedSpatial) return;
     onChangeCode(JSON.stringify({ ...parsedSpatial, [key]: val }, null, 2));
+  };
+
+  const updateWaveSurferField = <K extends keyof WaveSurferPresetConfig>(
+    key: K,
+    val: WaveSurferPresetConfig[K]
+  ) => {
+    if (!parsedWaveSurfer) return;
+    onChangeCode(JSON.stringify({ ...parsedWaveSurfer, [key]: val }, null, 2));
+  };
+
+  const updateAudioMotionField = <K extends keyof AudioMotionPresetConfig>(
+    key: K,
+    val: AudioMotionPresetConfig[K]
+  ) => {
+    if (!parsedAudioMotion) return;
+    onChangeCode(JSON.stringify({ ...parsedAudioMotion, [key]: val }, null, 2));
   };
 
   const handleSaveAsSubmit = (e: React.FormEvent) => {
@@ -284,6 +375,8 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
               {(
                 [
                   { id: 'milk-ini', label: 'Yeni .milk (INI)' },
+                  { id: 'audiomotion', label: 'Yeni AudioMotion (.am.json)' },
+                  { id: 'wavesurfer', label: 'Yeni WaveSurfer (.ws.json)' },
                   { id: 'glsl', label: 'Yeni GLSL Shader' },
                   { id: 'classic', label: 'Yeni Klassik Spektr' },
                   { id: 'spatial3d', label: 'Yeni 3D Səhnə' },
@@ -655,6 +748,107 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
             </div>
           )}
 
+          {preset.engine === 'wavesurfer' && parsedWaveSurfer && (
+            <>
+              <div>
+                <label className="block text-[var(--text-muted)] mb-1">WaveSurfer Rejimi</label>
+                <CustomSelect
+                  ariaLabel="WaveSurfer rejimi"
+                  value={parsedWaveSurfer.mode}
+                  onChange={(val) => updateWaveSurferField('mode', val as WaveSurferDisplayMode)}
+                  options={[
+                    { value: 'bars', label: 'Neon Barlar' },
+                    { value: 'mirror-wave', label: 'Güzgü Stereo Dalğa' },
+                    { value: 'neon-ribbon', label: 'Neon Lent (Ribbon)' },
+                    { value: 'radial-wave', label: 'Dairəvi (Radial)' },
+                  ]}
+                />
+              </div>
+              <ParamSlider label="Sütun eni" value={parsedWaveSurfer.barWidth} min={1} max={14} step={0.5} onChange={(v) => updateWaveSurferField('barWidth', v)} />
+              <ParamSlider label="Sütun boşluğu" value={parsedWaveSurfer.barGap} min={0} max={8} step={0.5} onChange={(v) => updateWaveSurferField('barGap', v)} />
+              <ParamSlider label="Künc radiusu" value={parsedWaveSurfer.barRadius} min={0} max={10} step={0.5} onChange={(v) => updateWaveSurferField('barRadius', v)} />
+              <ParamSlider label="Dalğa hündürlüyü" value={parsedWaveSurfer.barHeight} min={0.4} max={2.5} step={0.05} onChange={(v) => updateWaveSurferField('barHeight', v)} />
+              <ParamSlider label="Parıltı (Glow)" value={parsedWaveSurfer.glow} min={0} max={28} step={1} onChange={(v) => updateWaveSurferField('glow', v)} />
+              <ParamSlider label="Reaktivlik" value={parsedWaveSurfer.reactivity} min={0.4} max={2.5} step={0.05} onChange={(v) => updateWaveSurferField('reactivity', v)} />
+              <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 cursor-pointer">
+                <span>Split Stereo Kanallar</span>
+                <input
+                  type="checkbox"
+                  checked={parsedWaveSurfer.splitChannels}
+                  onChange={(e) => updateWaveSurferField('splitChannels', e.target.checked)}
+                  className="accent-[var(--accent)]"
+                />
+              </label>
+              <div className="grid grid-cols-1 min-[220px]:grid-cols-2 gap-2">
+                <ColorPicker label="Dalğa" value={parsedWaveSurfer.waveColor} onChange={(v) => updateWaveSurferField('waveColor', v)} />
+                <ColorPicker label="Oxunmuş" value={parsedWaveSurfer.progressColor} onChange={(v) => updateWaveSurferField('progressColor', v)} />
+                <ColorPicker label="Kursor" value={parsedWaveSurfer.cursorColor} onChange={(v) => updateWaveSurferField('cursorColor', v)} />
+                <ColorPicker label="Arxa Fon" value={parsedWaveSurfer.backgroundColor} onChange={(v) => updateWaveSurferField('backgroundColor', v)} />
+              </div>
+            </>
+          )}
+
+          {preset.engine === 'audiomotion' && parsedAudioMotion && (
+            <>
+              <div>
+                <label className="block text-[var(--text-muted)] mb-1">Oktava / Spektr Rejimi</label>
+                <CustomSelect
+                  ariaLabel="AudioMotion rejimi"
+                  value={String(parsedAudioMotion.mode)}
+                  onChange={(val) => updateAudioMotionField('mode', Number(val))}
+                  options={[
+                    { value: '0', label: '0 — Diskret Tezliklər' },
+                    { value: '2', label: '2 — 1/12 Oktava (İncə)' },
+                    { value: '3', label: '3 — 1/8 Oktava' },
+                    { value: '4', label: '4 — 1/6 Oktava' },
+                    { value: '5', label: '5 — 1/4 Oktava' },
+                    { value: '6', label: '6 — 1/3 Oktava (Studio)' },
+                    { value: '8', label: '8 — 1 Oktava' },
+                    { value: '10', label: '10 — Əyri Qrafik (Area)' },
+                  ]}
+                />
+              </div>
+              <div>
+                <label className="block text-[var(--text-muted)] mb-1">Qradiyent</label>
+                <CustomSelect
+                  ariaLabel="AudioMotion qradiyenti"
+                  value={parsedAudioMotion.gradient}
+                  onChange={(val) => updateAudioMotionField('gradient', val)}
+                  options={[
+                    { value: 'prism', label: 'Prism' },
+                    { value: 'rainbow', label: 'Rainbow' },
+                    { value: 'classic', label: 'Classic' },
+                    { value: 'orangered', label: 'OrangeRed' },
+                    { value: 'steelblue', label: 'SteelBlue' },
+                  ]}
+                />
+              </div>
+              <ParamSlider label="Əks Etdirmə (Reflex)" value={parsedAudioMotion.reflexRatio} min={0} max={0.8} step={0.02} onChange={(v) => updateAudioMotionField('reflexRatio', v)} />
+              <ParamSlider label="Hamarlama" value={parsedAudioMotion.smoothing} min={0} max={0.95} step={0.02} onChange={(v) => updateAudioMotionField('smoothing', v)} />
+              <ParamSlider label="Sütun Aralığı" value={parsedAudioMotion.barSpace} min={0} max={0.8} step={0.05} onChange={(v) => updateAudioMotionField('barSpace', v)} />
+              <ParamSlider label="Radial Fırlanma" value={parsedAudioMotion.spinSpeed ?? 0} min={-8} max={8} step={0.5} onChange={(v) => updateAudioMotionField('spinSpeed', v)} />
+              <div className="grid grid-cols-1 min-[220px]:grid-cols-2 gap-2">
+                <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 cursor-pointer">
+                  <span>Radial</span>
+                  <input type="checkbox" checked={parsedAudioMotion.radial} onChange={(e) => updateAudioMotionField('radial', e.target.checked)} className="accent-[var(--accent)]" />
+                </label>
+                <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 cursor-pointer">
+                  <span>LED Bar</span>
+                  <input type="checkbox" checked={parsedAudioMotion.ledBars} onChange={(e) => updateAudioMotionField('ledBars', e.target.checked)} className="accent-[var(--accent)]" />
+                </label>
+                <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 cursor-pointer">
+                  <span>Lumi</span>
+                  <input type="checkbox" checked={parsedAudioMotion.lumiBars} onChange={(e) => updateAudioMotionField('lumiBars', e.target.checked)} className="accent-[var(--accent)]" />
+                </label>
+                <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 cursor-pointer">
+                  <span>Pik Xətt</span>
+                  <input type="checkbox" checked={parsedAudioMotion.showPeaks} onChange={(e) => updateAudioMotionField('showPeaks', e.target.checked)} className="accent-[var(--accent)]" />
+                </label>
+              </div>
+              <ColorPicker label="Arxa Fon" value={parsedAudioMotion.backgroundColor || '#06090f'} onChange={(v) => updateAudioMotionField('backgroundColor', v)} />
+            </>
+          )}
+
           {(preset.engine === 'glsl' || preset.engine === 'script') && (
             <div className="space-y-3">
               <p className="text-[var(--text-muted)]">
@@ -727,23 +921,16 @@ const ParamSlider: React.FC<{
   step: number;
   onChange: (val: number) => void;
 }> = ({ label, value, min, max, step, onChange }) => (
-  <div className="space-y-1">
-    <div className="flex justify-between">
-      <span className="text-[var(--text-secondary)]">{label}</span>
-      <span className="font-semibold text-[var(--accent)] tabular-nums">
-        {Number.isInteger(step) ? value : value.toFixed(2)}
-      </span>
-    </div>
-    <input
-      type="range"
-      min={min}
-      max={max}
-      step={step}
-      value={value}
-      onChange={(e) => onChange(Number(e.target.value))}
-      className="studio-range w-full"
-    />
-  </div>
+  <DjCrossfader
+    label={label}
+    value={value}
+    min={min}
+    max={max}
+    step={step}
+    defaultValue={min < 0 && max > 0 ? 0 : min}
+    variant={min < 0 && max > 0 ? 'crossfader' : 'fader'}
+    onChange={onChange}
+  />
 );
 
 const ColorPicker: React.FC<{

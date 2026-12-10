@@ -1,0 +1,17 @@
+{
+  "engine": "wavesurfer",
+  "name": "WaveSurfer Dual Mirror Stereo",
+  "mode": "mirror-wave",
+  "waveColor": "#334155",
+  "progressColor": "#10b981",
+  "cursorColor": "#fbbf24",
+  "backgroundColor": "#06090f",
+  "barWidth": 3,
+  "barGap": 1.5,
+  "barRadius": 2,
+  "barHeight": 1.25,
+  "normalize": true,
+  "glow": 14,
+  "reactivity": 1.35,
+  "splitChannels": true
+}

@@ -4,11 +4,10 @@
 - **Layihənin Adı:** Audio INJECSIA
 - **Növü:** Təksəhifəli Web Tətbiqi (SPA — React 19 + TypeScript + Vite 8 + Tailwind CSS v4)
 - **Şrift:** `Exo 2` (Google Fonts, bütün interfeys üzrə vahid tətbiq)
-- **Məqsəd:** Çoxmühərrikli real-vaxt audio vizualizasiya studiyası, pro audio pleyer (16/32/64-band EQ, 72+ preset, dairəvi fırlanan kontrollerlər, tam DSP Pro Mikşer, sintezator, mikrofon, avtomatik Default qovluq kəşfi + IndexedDB kitabxana) və audionun vizualizasiya ilə birlikdə videoya ixracı.
+- **Məqsəd:** 7-mühərrikli real-vaxt audio vizualizasiya studiyası (`ProjectM WASM + Butterchurn`, `GLSL`, `Klassik 2D`, `3D Spatial`, `JS Skript`, `WaveSurfer.js`, `AudioMotion-Analyzer`), DJ-stil hardware kontrollerli pro audio pleyer (`16/32/64-band EQ`, `77` preset, DSP Pro Mikşer, Sintezator, Mikrofon, canlı `public/audio` + `public/visuals` kəşfi, `Key/BPM/Gain` analizatoru) və video ixracı.
 
 ## 2. Əsas Bölmələr və Dizayn Sistemi
-- **Üst Panel (`TopBar`):** `Audio INJECSIA` adı, 2 əsas bölmə (`audio` və `vizual`), Gecə/Gündüz rejimi düyməsi və yalnız ikonlu İnfo düyməsi.
 - **Dinamik Rəng Sistemi:** `audio` bölməsində **Cyan**, `vizual` bölməsində **Emerald**, video yazılması (`REC`) aktiv olduqda isə hər iki bölmədə **Narıncı (`orange`)**.
-- **Sabit Alt Panel (`FixedBottomBar`):** Menyu düyməsi ləğv edilib. Panelin üst sərhədindən dərhal yuxarıda nazik **Marquee zolağı** yerləşir (uzun mahnı adı sürüşür, klikləndikdə trekin aid olduğu Kitabxana tabını açır). Panelin özündə sol tərəfdə aktiv bölmənin ikon düymələri (`audio`: EQ/Mikşer/Kitabxana/Əlavə; `vizual`: Redaktor/Vizualizasiya/Video Çək), sağda isə Prev / Play-Pause / Next düymələri yerləşir.
-- **Xüsusi UI Primitivləri (`src/components/ui/`):** Bütün proyekt üzrə brauzerin native `<select>` elementləri tam çıxarılıb (`CustomSelect`), dairəvi `RotaryKnob` və tam-hündürlüklü `VerticalFader` komponentləri tətbiq edilib.
-- **Responsivlik:** `150px` enindən geniş masaüstü monitorlara qədər horizontal daşma olmadan uyğunlaşır.
+- **Birləşdirilmiş Sabit Alt Panel (`FixedBottomBar`):** `TopBar` elementləri (`Audio INJECSIA`, `audio`/`vizual`, Tema, yalnız ikonlu İnfo), aktiv bölmə düymələri və transport (`Prev`/`Play-Pause`/`Next`) vahid sabit alt paneldə toplanıb; dərhal üstündəki sub-dokda kliklənən trek marquee-si və interaktiv `DjCrossfader` vaxt çubuğu yerləşir.
+- **DJ Hardware UI Primitivləri (`src/components/ui/`):** Bütün proyekt üzrə `0` native `<select>` və `0` native `<input type="range">`; `CustomSelect`, `RotaryKnob`, `VerticalFader` və `DjCrossfader` (`Shift = 0.1x` incə tənzimləmə, 2x klik sıfırlama).
+- **Responsivlik:** `150px` enindən geniş masaüstü monitorlara qədər məzmun örtülməsi və horizontal daşma olmadan uyğunlaşır.

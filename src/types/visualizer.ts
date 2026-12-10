@@ -3,7 +3,9 @@ export type EngineId =
   | 'glsl'
   | 'classic'
   | 'spatial3d'
-  | 'script';
+  | 'script'
+  | 'wavesurfer'
+  | 'audiomotion';
 
 export type MilkRendererMode = 'auto' | 'projectm' | 'butterchurn';
 export type MilkActiveBackend = 'projectm' | 'butterchurn';
@@ -14,7 +16,9 @@ export type PresetSourceFormat =
   | 'glsl'
   | 'classic-json'
   | 'spatial3d-json'
-  | 'js-script';
+  | 'js-script'
+  | 'wavesurfer-json'
+  | 'audiomotion-json';
 
 export type AppSection = 'audio' | 'vizual';
 export type AudioSubPanel = 'eq' | 'mixer' | 'library' | 'extras' | null;
@@ -31,6 +35,9 @@ export interface EqPresetItem {
   name: string;
   isCustom?: boolean;
   preamp: number;
+  preamp16?: number;
+  preamp32?: number;
+  preamp64?: number;
   lowGain: number;
   highGain: number;
   bands16: number[];
@@ -154,6 +161,62 @@ export interface SpatialPresetConfig {
   bloom: number;
 }
 
+export type WaveSurferDisplayMode = 'bars' | 'mirror-wave' | 'neon-ribbon' | 'radial-wave';
+
+export interface WaveSurferPresetConfig {
+  engine: 'wavesurfer';
+  name: string;
+  mode: WaveSurferDisplayMode;
+  waveColor: string;
+  progressColor: string;
+  cursorColor: string;
+  backgroundColor: string;
+  barWidth: number;
+  barGap: number;
+  barRadius: number;
+  barHeight: number;
+  normalize: boolean;
+  glow: number;
+  reactivity: number;
+  splitChannels: boolean;
+}
+
+export interface AudioMotionPresetConfig {
+  engine: 'audiomotion';
+  name: string;
+  mode: number;
+  gradient: string;
+  customGradient?: {
+    bgColor?: string;
+    dir?: 'h';
+    colorStops: Array<string | { pos?: number; color: string; level?: number }>;
+  };
+  radial: boolean;
+  radialInvert?: boolean;
+  radius?: number;
+  spinSpeed?: number;
+  mirror: -1 | 0 | 1;
+  reflexRatio: number;
+  reflexAlpha: number;
+  ledBars: boolean;
+  lumiBars: boolean;
+  outlineBars: boolean;
+  roundBars: boolean;
+  alphaBars: boolean;
+  showPeaks: boolean;
+  peakLine: boolean;
+  showScaleX: boolean;
+  frequencyScale: 'log' | 'bark' | 'mel' | 'linear';
+  channelLayout: 'single' | 'dual-horizontal' | 'dual-vertical' | 'dual-combined';
+  smoothing: number;
+  barSpace: number;
+  minFreq: number;
+  maxFreq: number;
+  bgAlpha: number;
+  showBgColor: boolean;
+  backgroundColor?: string;
+}
+
 export interface VisualizerPreset {
   id: string;
   name: string;
@@ -162,9 +225,13 @@ export interface VisualizerPreset {
   originTag: string;
   description: string;
   code: string;
+  url?: string;
+  fileName?: string;
   parsedMilk?: Record<string, unknown>;
   parsedClassic?: ClassicPresetConfig;
   parsedSpatial?: SpatialPresetConfig;
+  parsedWaveSurfer?: WaveSurferPresetConfig;
+  parsedAudioMotion?: AudioMotionPresetConfig;
   isCustom?: boolean;
   isFavorite?: boolean;
 }
@@ -180,6 +247,11 @@ export interface AudioTrack {
   addedAt: number;
   fileSize?: number;
   mimeType?: string;
+  format?: string;
+  bpm?: number;
+  musicalKey?: string;
+  gainDb?: number;
+  analysisStatus?: 'idle' | 'pending' | 'done' | 'error';
 }
 
 export interface AutoCycleSettings {

@@ -1,21 +1,17 @@
 # Kritik Texniki Qərarlar (DECISIONS)
 
-1. **Audio Keyfiyyəti və Ekran Kilidi Stabilliyi (Bit-Şəffaf DSP Bypass + `playback` Latency):**  
-   Köhnə V2 versiyada `latencyHint` standart (`interactive`), Kompressor/Limiter daimi açıq (`-18dB`), `ConvolverNode` + `DelayNode` miks 0 olanda belə daimi qoşulu idi və 5–15Hz yüksək-Q biquad filtrləri IEEE-754 kəsmə təhrifi yaradırdı. V3-də `latencyHint: 'playback'`, EQ flat/bypass olduqda tam bypass, Kompressor/Limiter default bağlı (`false`), Reverb/Delay yalnız `mix > 0` olduqda zəncirə qoşulur, aşağı tezlik biquadları `>=16Hz` və yumşaq Q ilə stabilləşdirilib, `analysisBus` üzərindən çıxış (`speakerGain`) analizator nodunun içindən keçmədən paralel verilir. Həmçinin `MediaSession` API və `visibilitychange` bərpası əlavə edilib.
-2. **Real-Vaxt Tonallıq (Dual-Delay Hann-Windowed Pitch Shifter):**  
-   `HTMLAudioElement.playbackRate` və `preservesPitch` ilə Temp müstəqil tənzimlənir; Tonallıq (`±12` yarımton + `±50` sent) isə AudioEngine daxilində iki fazaca sürüşdürülmüş LFO modulyasiyalı gecikmə xətti və üçbucaqlı crossfade pəncərəsi ilə sıfır əlavə kitabxanasız real vaxtda işləyir (`0 ST / 0 ct` olduqda tam bypass).
-3. **Default Audio Qovluğunun Avtomatik Tanınması:**  
-   `vite.config.ts` içindəki `default-audio-manifest` plagini dev/preview-də `/api/default-audio` vasitəsilə `public/audio/` qovluğunu dinamik skan edir, production build-də isə `dist/audio/manifest.json` yaradır.
-4. **Tam Tab İzolyasiyası (`crossTabPlayback: false` default):**  
-   `App.tsx`-də `onEnded`, `handlePrevTrack` və `handleNextTrack` trekləri `crossTabPlayback === false` olduqda yalnız aktiv trekin aid olduğu `sourceTab` (`default` və ya `user`) daxilində seçir.
-5. **Sıfır Native Browser Dropdown (`CustomSelect`) + IndexedDB:**  
-   Bütün native `<select>` elementləri portallaşdırılmış `CustomSelect` ilə əvəzlənib; istifadəçinin yüklədiyi audio fayl blobları `IndexedDB`-də, bütün UI/DSP ayarları isə `localStorage`-də saxlanılır.
-6. **Poweramp `.milk` HLSL Dəstəyi — ProjectM v4.1.8 WASM (`@koel-project/projectm-wasm`) + Asinxron `milkdrop-preset-converter` Düzəlişi:**  
-   `milkdrop-preset-converter@0.1.2` paketində `convertPreset()` asinxron (`Promise`) qaytardığı halda əvvəl sinxron kimi çağırılırdı və daxilindəki `hlslparser-js` Poweramp-ın mürəkkəb HLSL riyaziyyatını korlayırdı (`bvec2 && bvec2`, `ivec3`). Buna görə:
-   - Mövcud 5 vizualizasiya mühərriki qorunmaqla `MilkDropEngine` daxilinə **ProjectM v4.1.8 WASM** (`ProjectMWasmRenderer`) əlavə edildi;
-   - `milkRendererMode` (`auto` default, `projectm`, `butterchurn`) üzrə bütün `.milk` INI + HLSL presetləri avtomatik olaraq **ProjectM WASM** mühərrikində işləyir, Butterchurn JSON presetləri isə **Butterchurn**-də qalır;
-   - `Butterchurn` və `ProjectM WASM` bir `<canvas>` WebGL2 kontekstində toqquşmasın deyə `VisualizerViewport` kanvası `milkdrop-${activeMilkBackend}` açarı ilə izolyasiya edilir və `preserveDrawingBuffer: true` patch-i tətbiq olunur;
-   - `milkdrop-preset-converter` fallback/ixrac yolu `await Promise.resolve(convertFn(...))` ilə düzəldildi;
-   - ProjectM v4.1.8 Poweramp-ın özünəməxsus `bars_*` açarlarını dəstəkləmədiyi üçün bu açarlar aşkarlandıqda istifadəçiyə məlumat xəbərdarlığı göstərilir.
-7. **Vite Dev Server Proxy Host İcazəsi (`allowedHosts: true`):**  
-   Xarici preview `Host` başlıqları Vite-ın host yoxlamasından `403 Blocked request` almaması üçün `vite.config.ts` daxilində `server.allowedHosts: true` və `host: '0.0.0.0'` təyin edildi; `scanPublicAudioDir` və `attachAudioMimeMiddleware` gücləndirildi.
+1. **Audio Keyfiyyəti, EQ Kaskad Q Kalibrləməsi & Ekran Kilidi Stabilliyi:**  
+   Əvvəlki versiyada 64-band rejimində sabit `Q=3.2` + `Q=0.85` alt-bas zolaqları bir-birinin üzərinə minərək `All +5dB` testində `+47.66 dB` pik güclənmə və kəskin rəqəmsal kəsmə yaradırdı. V4-də:
+   - Hər zolağın `Q` əmsalı qonşu tezlik nisbətinə (`stepRatio = (20000/5)^(1/(N-1))`) görə hesablanır (`idealQ * 1.25`) — `All +5dB` simulyasiyasında bütün band rejimləri ~`+5 dB` səviyyəsində qalır;
+   - Bütün 77 preset 16, 32 və 64 band üçün 3 ayrı faylda (`eqPresets16/32/64.ts`) ayrıca hesablanmış əyrilər və `preamp16/32/64` ilə saxlanılır;
+   - `latencyHint: 'playback'`, bit-şəffaf bypass-lar, `MediaSession` və `visibilitychange` bərpası qorunur.
+2. **Sıfır Native Range/Select & Hardware DJ Kontroller UI:**  
+   Bütün `<input type="range">` elementləri `RotaryKnob`, `VerticalFader` və `DjCrossfader` ilə əvəzlənib. Bütün DJ elementləri pointer capture ilə sürüşdürmə, mouse wheel, klaviatura oxları, ikiqat kliklə sıfırlama və `Shift` basılı olduqda `0.1x` incə tənzimləmə dəstəkləyir.
+3. **7 Mühərrikli Vizualizasiya + Disk Qovluqları (`/public/visuals/<engine>/`) & Lazy Hydration:**  
+   `butterchurn-presets` runtime paketindən tam imtina edilib; bütün 100+ preset diskdə (`/public/visuals/<engine>/`) saxlanır, `/api/visual-presets` vasitəsilə canlı aşkarlanır və yalnız seçiləndə/redaktə olunanda `fetch` ilə yüklənir. `WaveSurferEngine` (`wavesurfer.js` WebAudio peak dekoder) və `AudioMotionEngine` (`audiomotion-analyzer` offscreen canvas + blit) vahid `VisualizerViewport` kanvası və `VideoExporter` axını ilə tam inteqrasiya edilib.
+4. **Birləşdirilmiş Alt Panel & Üst-Üstə Düşməyən Flex Arxitektura (`150px`+ Responsiv):**  
+   `TopBar` ləğv edilərək `FixedBottomBar` daxilinə birləşdirilib; `<main>` konteyneri `fixed` əvəzinə `h-screen flex-col` daxilində `flex-1 min-h-0` kimi qurulub ki, alt panel heç bir en ölçüsündə (`150px` daxil) kontentin və ya `VisualDrawer`-in üzərini örtməsin.
+5. **Klient-Tərəfli Audio Analizator (`trackAnalyzer.ts`) & Format Nişanları:**  
+   Treklərin `Key`, `BPM` və `Gain dB` göstəriciləri `AudioContext.decodeAudioData` + Goertzel chromagram (Krumhansl-Schmuckler) + spectral onset avtokorrelyasiyası ilə növbəli hesablanır və `localStorage`-də keşlənir.
+6. **Poweramp `.milk` HLSL Dəstəyi (ProjectM v4.1.8 WASM) & Vite Host İcazəsi:**  
+   `MilkDropEngine` daxilində ikili backend (`ProjectMWasmRenderer` + Butterchurn), WebGL2 kanvas izolyasiyası (`preserveDrawingBuffer: true`) və `vite.config.ts` `server.allowedHosts: true` tam qorunub.

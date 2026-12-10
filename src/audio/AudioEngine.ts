@@ -456,21 +456,18 @@ export class AudioEngine {
 
     const nyquistLimit = Math.max(16000, ctx.sampleRate / 2 - 200);
     const freqs = generateEqFrequencies(this.eqBandCount);
-    const baseQ = this.eqBandCount === 64 ? 3.2 : this.eqBandCount === 32 ? 2.0 : 1.25;
+    // Calculate exact critical-Q matching octave spacing across 5Hz..20kHz
+    // so dense 32/64-band filters never overlap destructively (+24..47dB gain stacking).
+    const octStep = Math.log2(20000 / 5) / Math.max(1, freqs.length - 1);
+    const idealQ = 1 / (2 * Math.sinh((Math.LN2 / 2) * octStep));
+    const matchedQ = idealQ * 1.25;
 
     this.eqFilters = freqs.map((freq, idx) => {
       const f = ctx.createBiquadFilter();
-      // Keep internal filter center >= 16Hz so IEEE-754 float biquad math stays rock-solid without distortion
-      const safeFreq = Math.min(nyquistLimit, Math.max(16, freq));
-      if (idx === 0) {
-        f.type = 'lowshelf';
-      } else if (idx === freqs.length - 1) {
-        f.type = 'highshelf';
-      } else {
-        f.type = 'peaking';
-        // Low-frequency peaking filters get wider Q to eliminate phase smearing & sub-bass mud
-        f.Q.value = safeFreq < 35 ? 0.85 : safeFreq < 90 ? 1.25 : baseQ;
-      }
+      // Stagger below 10Hz gently while keeping double-precision WebAudio biquad stability
+      const safeFreq = Math.min(nyquistLimit, Math.max(10, freq));
+      f.type = 'peaking';
+      f.Q.value = matchedQ;
       f.frequency.value = safeFreq;
       f.gain.value = this.eqGains[idx] ?? 0;
       return f;
@@ -489,7 +486,15 @@ export class AudioEngine {
   private applyEqStateToNodes(ctx: AudioContext): void {
     if (!this.preampNode || !this.lowShelfNode || !this.highShelfNode) return;
     const now = ctx.currentTime;
-    const preampLinear = Math.pow(10, this.eqPreamp / 20);
+    // Apply modest dynamic cascade protection when users crank many adjacent bands simultaneously
+    let posEnergy = 0;
+    for (let i = 0; i < this.eqGains.length; i++) {
+      if (this.eqGains[i] > 0) posEnergy += this.eqGains[i];
+    }
+    const meanPos = this.eqGains.length > 0 ? posEnergy / this.eqGains.length : 0;
+    const cascadeTrimDb = meanPos > 2.5 ? -Math.min(4.5, (meanPos - 2.5) * 0.55) : 0;
+    const preampLinear = Math.pow(10, (this.eqPreamp + cascadeTrimDb) / 20);
+
     this.preampNode.gain.setTargetAtTime(preampLinear, now, 0.015);
     this.lowShelfNode.gain.setTargetAtTime(this.eqLowGain, now, 0.015);
     this.highShelfNode.gain.setTargetAtTime(this.eqHighGain, now, 0.015);

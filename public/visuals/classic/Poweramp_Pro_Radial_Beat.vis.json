@@ -1,0 +1,17 @@
+{
+  "engine": "classic",
+  "name": "Poweramp Pro Radial Beat Ring",
+  "mode": "poweramp-radial",
+  "barCount": 72,
+  "sensitivity": 1.4,
+  "smoothing": 0.7,
+  "peakFalloff": 1.5,
+  "mirror": true,
+  "glow": 16,
+  "primaryColor": "#f0883e",
+  "secondaryColor": "#38bdf8",
+  "accentColor": "#f43f5e",
+  "backgroundColor": "#080b11",
+  "lineWidth": 3,
+  "rotationSpeed": 0.45
+}

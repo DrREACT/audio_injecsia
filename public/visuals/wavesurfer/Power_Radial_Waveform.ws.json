@@ -1,0 +1,17 @@
+{
+  "engine": "wavesurfer",
+  "name": "WaveSurfer Radial Disk",
+  "mode": "radial-wave",
+  "waveColor": "#38bdf8",
+  "progressColor": "#f97316",
+  "cursorColor": "#f43f5e",
+  "backgroundColor": "#05070c",
+  "barWidth": 3,
+  "barGap": 2,
+  "barRadius": 4,
+  "barHeight": 1.1,
+  "normalize": true,
+  "glow": 16,
+  "reactivity": 1.4,
+  "splitChannels": false
+}

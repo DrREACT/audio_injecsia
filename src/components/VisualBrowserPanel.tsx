@@ -22,6 +22,8 @@ interface VisualBrowserPanelProps {
 const ENGINE_OPTIONS: { value: EngineId | 'all'; label: string }[] = [
   { value: 'all', label: 'Hamısı (Bütün Mühərriklər)' },
   { value: 'milkdrop', label: 'MilkDrop (.milk)' },
+  { value: 'audiomotion', label: 'AudioMotion-Analyzer' },
+  { value: 'wavesurfer', label: 'WaveSurfer.js' },
   { value: 'classic', label: 'Winamp / AIMP / Poweramp' },
   { value: 'glsl', label: 'GLSL Shader' },
   { value: 'spatial3d', label: '3D Spatial' },
@@ -68,11 +70,11 @@ export const VisualBrowserPanel: React.FC<VisualBrowserPanelProps> = ({
   }, [presets, engineFilter, search, sortBy]);
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col p-3 gap-3 text-xs overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col p-2 sm:p-3 gap-2.5 sm:gap-3 text-xs overflow-hidden">
       {/* Engine Selector + Reset */}
-      <div className="flex items-end gap-2">
-        <div className="flex-1 min-w-0">
-          <label className="block text-[var(--text-muted)] mb-1">Vizualizasiya Mühərriki</label>
+      <div className="flex flex-wrap items-end gap-1.5 sm:gap-2">
+        <div className="flex-1 min-w-[110px]">
+          <label className="block text-[var(--text-muted)] mb-1 truncate">Mühərrik</label>
           <CustomSelect
             ariaLabel="Vizualizasiya mühərriki"
             value={engineFilter}
@@ -87,10 +89,10 @@ export const VisualBrowserPanel: React.FC<VisualBrowserPanelProps> = ({
             onResetBrowser();
           }}
           title="Vizualizasiya filtrlərini və avtokeçidi sıfırla"
-          className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent)] text-[var(--text-primary)] flex items-center gap-1 shrink-0"
+          className="px-2 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent)] text-[var(--text-primary)] flex items-center gap-1 shrink-0"
         >
           <RotateCcw className="w-3.5 h-3.5" />
-          <span>Sıfırla</span>
+          <span className="hidden min-[210px]:inline">Sıfırla</span>
         </button>
       </div>
 
@@ -137,7 +139,7 @@ export const VisualBrowserPanel: React.FC<VisualBrowserPanelProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 min-[260px]:grid-cols-2 gap-2">
           <div>
             <label className="block text-[11px] text-[var(--text-muted)] mb-1">Keçid Şərti</label>
             <CustomSelect

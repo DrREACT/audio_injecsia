@@ -3,19 +3,13 @@
 > Son yenilənmə: 2026-12-10  
 > Qayda: Burada yalnız faktiki icra edilmiş yoxlamalar və onların real nəticələri qeyd olunur.
 
-## 1. İcra Edilmiş Yoxlamalar (2026-12-10 — Audio INJECSIA V3.2)
+## 1. İcra Edilmiş Yoxlamalar (2026-12-10 — Audio INJECSIA V4.0)
 
 | Yoxlama | Alət / Komanda | Status | Nəticə / Qeyd |
 | :--- | :--- | :--- | :--- |
-| TypeScript tip və sintaksis analizi | `lint_applet` (`tsc --noEmit`) | Uğurlu | 0 xəta |
-| Production build & WASM/manifest çıxışı | `compile_applet` (`vite build`) + `ls -lh dist/wasm/projectm/` | Uğurlu | `Build succeeded - the applet is compiled`; `dist/wasm/projectm/koel_projectm.js` (115K) + `koel_projectm.wasm` (920K) və `dist/audio/manifest.json` mövcuddur |
-| Dev server `Host` yoxlaması & restart | `restart_dev_server` + `curl -H "Host: ais-dev-...run.app" http://127.0.0.1:3000/` | Uğurlu | Əvvəlki `403 Blocked request` düzəldi → `200 OK`; `http://127.0.0.1:8080/` → `200 OK` |
-| WASM & Audio endpoint yoxlamaları | `curl` (`http://127.0.0.1:3000`) | Uğurlu | `/wasm/projectm/koel_projectm.js` (`200`, `application/javascript`), `/wasm/projectm/koel_projectm.wasm` (`200`, `application/wasm`, 941,261 bayt), `/api/default-audio` (`200`, 2 trek), `/audio/Rəmiş...mp3` (`Range: 0-1023` → `206 Partial Content`, `audio/mpeg`) |
-| Native `<select>` yoxlaması | `grep -rn "<select" src/` | Uğurlu | 0 native `<select>` elementi |
-| Brauzer içi WebGL2 ProjectM WASM / Poweramp `.milk` render & Audio E2E testi | — | İcra edilməyib | Bu mühitdə headless brauzer / real GPU WebGL2 konteksti olmadığı üçün ProjectM WASM vizual kadr çıxışı, FPS və PNG/Video ixracı canlı brauzerdə istifadəçi tərəfindən yoxlanılmalıdır |
-
-## 2. Əvvəlki Yoxlamalar (2026-12-09 — Audio INJECSIA V3.1)
-
-## 2. Aşkarlanmış və Həll Edilmiş Kök Səbəblər (V3.1)
-1. **Ölü `FALLBACK_DEFAULT_TRACKS` & Keçməyən `activeTrackId`:** `App.tsx`-də mövcud olmayan 3 `.wav` faylı ilkin state-də verilirdi və `activeTrackId` həmin ölü ID-də qalırdı (`refreshDefaultAudioFolder` onu yeniləmirdi). `virtual:default-audio-manifest` və `activeTrackId` etibarlılıq yoxlaması ilə kökündən həll edildi.
-2. **Məhdud uzantı siyahısı & gizli gecikmə:** `vite.config.ts`-də yalnız 8 uzantı qəbul edilirdi və səhifə açıq olanda yeni fayllar avtomatik sorğulanmırdı. Qeyri-audio/sistem fayllar xaric bütün faylların aşkarlanması, MIME middleware və 3s canlı polling + focus/visibility yeniləməsi əlavə edildi.
+| TypeScript tip və sintaksis analizi | `lint_applet` (`tsc --noEmit`) | Uğurlu | 0 xəta (`AudioMotionEngine` `AudioNode \| null` düzəlişindən sonra təkrar təsdiqləndi) |
+| Production build & manifest/WASM çıxışı | `compile_applet` (`vite build`) | Uğurlu | `Build succeeded - the applet is compiled`; `dist/audio/manifest.json` (3.4K), `dist/visuals/manifest.json` (62K), `dist/wasm/projectm/koel_projectm.wasm` (920K) yaradıldı |
+| Native `<select>` / `input[type="range"]` yoxlaması | `grep -rnE '<select\|<input[^>]*type=["'\'']range\|studio-range' src/` | Uğurlu | 0 uyğunluq (`CLEAN_ZERO_NATIVE_CONTROLS`) |
+| Dev server `Host` yoxlaması & endpoint testləri | `restart_dev_server` + `http://127.0.0.1:3000` (`Host: ais-dev-...run.app`) | Uğurlu | `/` (`200`), `/api/default-audio` (`200`, 14 trek), `/api/visual-presets` (`200`, 124 preset: `milkdrop:102`, `audiomotion:4`, `wavesurfer:4`, `classic:5`, `glsl:3`, `spatial3d:4`, `script:2`), `/visuals/audiomotion/Octave_LED_Pro.am.json` (`200`, 569B), `/visuals/wavesurfer/Studio_Neon_Bars.ws.json` (`200`, 356B), `/visuals/milkdrop/Glacial_Spectrum.milk` (`200`, 1531B), `/wasm/projectm/koel_projectm.wasm` (`200`, 941,261B) |
+| 16/32/64-band EQ kaskad riyazi simulyasiyası | Node biquad DSP simulyasiyası (`All +5dB`) | Uğurlu | Köhnə 64-band (`Q=3.2`): `+47.66 dB` pik; Yeni oktava-kalibrlənmiş `idealQ * 1.25`: bütün 16/32/64 band rejimləri təxminən `+5 dB` civarında sabit qaldı |
+| Brauzer içi WebGL2 / `WaveSurfer` / `AudioMotion` / `150px` UI & `Shift 0.1x` / Real Audio E2E | — | İcra edilməyib | Bu mühitdə headless brauzer / real GPU WebGL2 konteksti olmadığı üçün canlı brauzer renderi, `decodeAudioData` Key/BPM/Gain dəqiqliyi, toxunuş/siçan `Shift 0.1x` davranışı və `150px` görünüşü istifadəçi tərəfindən yoxlanılmalıdır |

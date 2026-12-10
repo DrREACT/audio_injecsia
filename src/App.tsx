@@ -7,7 +7,12 @@ import {
 } from './audio/AudioEngine';
 import { DEFAULT_AUDIO_MANIFEST } from 'virtual:default-audio-manifest';
 import { extractFormatTag, isAudioFile } from './audio/audioFormats';
-import { BUILTIN_EQ_PRESETS, getPresetBandsForCount } from './audio/eqPresets';
+import {
+  BUILTIN_EQ_PRESETS,
+  getPresetBandsForCount,
+  getPresetPreampForCount,
+} from './audio/eqPresets';
+import { analyzeTrackAudio, getCachedTrackAnalysis } from './audio/trackAnalyzer';
 import {
   loadUserFileTracksFromDb,
   removeUserFileTrackFromDb,
@@ -25,12 +30,15 @@ import {
 } from './components/LibraryPanel';
 import { MIXER_PRESETS, MixerPanel } from './components/MixerPanel';
 import { PresetEditorPanel } from './components/PresetEditorPanel';
-import { TopBar } from './components/TopBar';
 import { VideoRecorderPanel } from './components/VideoRecorderPanel';
 import { VisualBrowserPanel, type VisualSortBy } from './components/VisualBrowserPanel';
 import { VisualDrawer } from './components/VisualDrawer';
 import { VisualizerViewport } from './components/VisualizerViewport';
-import { buildBuiltinPresets } from './presets/builtinPresets';
+import {
+  buildBuiltinPresets,
+  ensurePresetHydrated,
+  fetchPublicVisualManifest,
+} from './presets/builtinPresets';
 import {
   detectAndParsePresetFile,
   getExportPayload,
@@ -75,18 +83,32 @@ interface DefaultAudioManifestItem {
 }
 
 function mapManifestToTracks(items: DefaultAudioManifestItem[]): AudioTrack[] {
-  return items.map((item, idx) => ({
-    id: `def-${item.fileName}`,
-    title: item.title,
-    artist: 'Audio INJECSIA Default',
-    duration: 0,
-    url: item.url,
-    sourceTab: 'default',
-    origin: 'default',
-    addedAt: idx + 1,
-    fileSize: item.fileSize,
-    mimeType: item.format || extractFormatTag(item.fileName),
-  }));
+  return items.map((item, idx) => {
+    const fmt = item.format || extractFormatTag(item.fileName);
+    const base: AudioTrack = {
+      id: `def-${item.fileName}`,
+      title: item.title,
+      artist: 'Audio INJECSIA Default',
+      duration: 0,
+      url: item.url,
+      sourceTab: 'default',
+      origin: 'default',
+      addedAt: idx + 1,
+      fileSize: item.fileSize,
+      mimeType: fmt,
+      format: fmt,
+    };
+    const cached = getCachedTrackAnalysis(base);
+    return cached
+      ? {
+          ...base,
+          bpm: cached.bpm,
+          musicalKey: cached.musicalKey,
+          gainDb: cached.gainDb,
+          analysisStatus: 'done',
+        }
+      : base;
+  });
 }
 
 const INITIAL_DEFAULT_TRACKS: AudioTrack[] = mapManifestToTracks(DEFAULT_AUDIO_MANIFEST);
@@ -335,6 +357,74 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
       ),
     };
   }
+  if (kind === 'wavesurfer') {
+    return {
+      name: `Yeni WaveSurfer (${stamp})`,
+      engine: 'wavesurfer',
+      format: 'wavesurfer-json',
+      originTag: 'WaveSurfer.js',
+      code: JSON.stringify(
+        {
+          engine: 'wavesurfer',
+          name: `Yeni WaveSurfer (${stamp})`,
+          mode: 'bars',
+          waveColor: '#0ea5e9',
+          progressColor: '#22d3ee',
+          cursorColor: '#f8fafc',
+          backgroundColor: '#060911',
+          barWidth: 4,
+          barGap: 2,
+          barRadius: 3,
+          barHeight: 1.0,
+          normalize: true,
+          glow: 14,
+          reactivity: 1.25,
+          splitChannels: false,
+        },
+        null,
+        2
+      ),
+    };
+  }
+  if (kind === 'audiomotion') {
+    return {
+      name: `Yeni AudioMotion (${stamp})`,
+      engine: 'audiomotion',
+      format: 'audiomotion-json',
+      originTag: 'audioMotion Analyzer',
+      code: JSON.stringify(
+        {
+          engine: 'audiomotion',
+          name: `Yeni AudioMotion (${stamp})`,
+          mode: 6,
+          gradient: 'prism',
+          radial: false,
+          mirror: 0,
+          reflexRatio: 0.35,
+          reflexAlpha: 0.25,
+          ledBars: true,
+          lumiBars: false,
+          outlineBars: false,
+          roundBars: true,
+          alphaBars: false,
+          showPeaks: true,
+          peakLine: true,
+          showScaleX: true,
+          frequencyScale: 'log',
+          channelLayout: 'single',
+          smoothing: 0.72,
+          barSpace: 0.2,
+          minFreq: 20,
+          maxFreq: 20000,
+          bgAlpha: 0.92,
+          showBgColor: true,
+          backgroundColor: '#05080f',
+        },
+        null,
+        2
+      ),
+    };
+  }
   return {
     name: `Yeni JS Skript (${stamp})`,
     engine: 'script',
@@ -468,6 +558,14 @@ export default function App() {
   const defaultSignatureRef = useRef<string>(
     JSON.stringify(DEFAULT_AUDIO_MANIFEST.map((i) => [i.url, i.fileSize ?? 0]))
   );
+  const visualSignatureRef = useRef<string>(
+    presets
+      .filter((p) => !p.isCustom && p.url)
+      .map((p) => `${p.id}|${p.url}`)
+      .join(',')
+  );
+  const activePresetIdRef = useRef<string>(activePresetId);
+  activePresetIdRef.current = activePresetId;
   const bufferModeRef = useRef<boolean>(false);
 
   const [audioSource, setAudioSource] = useState<AudioSourceKind>('file');
@@ -628,24 +726,104 @@ export default function App() {
     [notify]
   );
 
-  // On mount: discover default folder files + hydrate stored user file blobs from IndexedDB
+  const refreshVisualPresetsFolder = useCallback(async () => {
+    try {
+      const discovered = await fetchPublicVisualManifest();
+      const nextSig = discovered.map((p) => `${p.id}|${p.url || ''}`).join(',');
+      if (nextSig === visualSignatureRef.current) return;
+      const prevIds = new Set(
+        visualSignatureRef.current
+          .split(',')
+          .filter(Boolean)
+          .map((s) => s.split('|')[0])
+      );
+      visualSignatureRef.current = nextSig;
+      const addedCount = discovered.filter((p) => !prevIds.has(p.id)).length;
+
+      setPresets((prev) => {
+        const prevById = new Map(prev.map((p) => [p.id, p]));
+        const customs = prev.filter((p) => p.isCustom);
+        const mergedBuiltins = discovered.map((entry) => {
+          const existing = prevById.get(entry.id);
+          if (existing && existing.url === entry.url && existing.code) {
+            return { ...entry, ...existing, isFavorite: existing.isFavorite };
+          }
+          return { ...entry, isFavorite: existing?.isFavorite ?? false };
+        });
+        const map = new Map<string, VisualizerPreset>();
+        for (const p of [...customs, ...mergedBuiltins]) {
+          if (!map.has(p.id)) map.set(p.id, p);
+        }
+        return Array.from(map.values());
+      });
+
+      if (addedCount > 0) {
+        notify(`public/visuals qovluğunda ${addedCount} yeni vizualizasiya preseti aşkarlandı.`, 'info');
+      }
+    } catch {
+      // ignore transient folder poll failure
+    }
+  }, [notify]);
+
+  // Lazy-hydrate active preset file from /visuals/... on demand
+  useEffect(() => {
+    if (!activePreset || activePreset.code || !activePreset.url) return;
+    let cancelled = false;
+    void ensurePresetHydrated(activePreset)
+      .then((hydrated) => {
+        if (cancelled) return;
+        setPresets((prev) => prev.map((p) => (p.id === hydrated.id ? { ...p, ...hydrated } : p)));
+        if (activePresetIdRef.current === hydrated.id) {
+          setEditorCode(hydrated.code);
+          setApplyTrigger((n) => n + 1);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          notify(
+            err instanceof Error ? err.message : 'Vizualizasiya preseti yüklənə bilmədi.',
+            'error'
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activePreset, notify]);
+
+  // On mount: discover default audio & visual folders + hydrate stored user file blobs from IndexedDB
   useEffect(() => {
     void refreshDefaultAudioFolder(false);
+    void refreshVisualPresetsFolder();
     void loadUserFileTracksFromDb().then((storedFiles) => {
       if (storedFiles.length === 0) return;
       setTracks((prev) => {
         const existingIds = new Set(prev.map((t) => t.id));
-        const uniqueStored = storedFiles.filter((t) => !existingIds.has(t.id));
+        const uniqueStored = storedFiles
+          .filter((t) => !existingIds.has(t.id))
+          .map((t) => {
+            const cached = getCachedTrackAnalysis(t);
+            return cached
+              ? {
+                  ...t,
+                  bpm: cached.bpm,
+                  musicalKey: cached.musicalKey,
+                  gainDb: cached.gainDb,
+                  analysisStatus: 'done' as const,
+                }
+              : t;
+          });
         return uniqueStored.length > 0 ? [...prev, ...uniqueStored] : prev;
       });
     });
-  }, [refreshDefaultAudioFolder]);
+  }, [refreshDefaultAudioFolder, refreshVisualPresetsFolder]);
 
-  // Live watch public/audio via lightweight polling + focus/visibility + tab open
+  // Live watch public/audio and public/visuals via lightweight polling + focus/visibility + tab open
   useEffect(() => {
     const onFocusOrVisible = () => {
       if (document.visibilityState === 'visible') {
         void refreshDefaultAudioFolder(false);
+        void refreshVisualPresetsFolder();
       }
     };
     window.addEventListener('focus', onFocusOrVisible);
@@ -653,6 +831,7 @@ export default function App() {
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void refreshDefaultAudioFolder(false);
+        void refreshVisualPresetsFolder();
       }
     }, 3000);
     return () => {
@@ -660,13 +839,65 @@ export default function App() {
       document.removeEventListener('visibilitychange', onFocusOrVisible);
       window.clearInterval(timer);
     };
-  }, [refreshDefaultAudioFolder]);
+  }, [refreshDefaultAudioFolder, refreshVisualPresetsFolder]);
 
   useEffect(() => {
     if (section === 'audio' && activeAudioPanel === 'library' && libraryTab === 'default') {
       void refreshDefaultAudioFolder(false);
     }
   }, [section, activeAudioPanel, libraryTab, refreshDefaultAudioFolder]);
+
+  // Sequential background track analysis (Key, BPM, Gain dB)
+  const analyzingTrackIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (analyzingTrackIdRef.current) return;
+    const activeCandidate = tracks.find(
+      (t) => t.id === activeTrackId && t.analysisStatus !== 'done' && t.analysisStatus !== 'error'
+    );
+    const nextTarget =
+      activeCandidate ??
+      tracks.find(
+        (t) =>
+          t.analysisStatus !== 'done' &&
+          t.analysisStatus !== 'error' &&
+          t.analysisStatus !== 'pending'
+      );
+    if (!nextTarget) return;
+
+    analyzingTrackIdRef.current = nextTarget.id;
+    const ctrl = new AbortController();
+
+    setTracks((prev) =>
+      prev.map((t) => (t.id === nextTarget.id ? { ...t, analysisStatus: 'pending' } : t))
+    );
+
+    void analyzeTrackAudio(nextTarget, ctrl.signal)
+      .then((res) => {
+        setTracks((prev) =>
+          prev.map((t) =>
+            t.id === nextTarget.id
+              ? res
+                ? {
+                    ...t,
+                    bpm: res.bpm,
+                    musicalKey: res.musicalKey,
+                    gainDb: res.gainDb,
+                    analysisStatus: 'done',
+                  }
+                : { ...t, analysisStatus: 'error' }
+              : t
+          )
+        );
+      })
+      .catch(() => {
+        setTracks((prev) =>
+          prev.map((t) => (t.id === nextTarget.id ? { ...t, analysisStatus: 'error' } : t))
+        );
+      })
+      .finally(() => {
+        analyzingTrackIdRef.current = null;
+      });
+  }, [tracks, activeTrackId]);
 
   // Persist user URL tracks in localStorage
   useEffect(() => {
@@ -1475,6 +1706,7 @@ export default function App() {
     const presetObj = allEqPresets.find((p) => p.id === activeEqPresetId);
     if (presetObj) {
       setEqGains(getPresetBandsForCount(presetObj, nextCount));
+      setEqPreamp(getPresetPreampForCount(presetObj, nextCount));
     } else {
       setEqGains((prev) => resampleCurve(prev, nextCount));
     }
@@ -1492,7 +1724,7 @@ export default function App() {
   const handleSelectEqPreset = (preset: EqPresetItem) => {
     setActiveEqPresetId(preset.id);
     setEqGains(getPresetBandsForCount(preset, eqBandCount));
-    setEqPreamp(preset.preamp);
+    setEqPreamp(getPresetPreampForCount(preset, eqBandCount));
     setEqLowGain(preset.lowGain);
     setEqHighGain(preset.highGain);
   };
@@ -1503,6 +1735,9 @@ export default function App() {
       name,
       isCustom: true,
       preamp: eqPreamp,
+      preamp16: eqPreamp,
+      preamp32: eqPreamp,
+      preamp64: eqPreamp,
       lowGain: eqLowGain,
       highGain: eqHighGain,
       bands16: eqBandCount === 16 ? [...eqGains] : resampleCurve(eqGains, 16),
@@ -1621,6 +1856,15 @@ export default function App() {
     setActivePresetId(preset.id);
     setEditorCode(preset.code);
     setDiagnostic(null);
+    if (!preset.code && preset.url) {
+      void ensurePresetHydrated(preset).then((hydrated) => {
+        setPresets((prev) => prev.map((p) => (p.id === hydrated.id ? { ...p, ...hydrated } : p)));
+        if (activePresetIdRef.current === hydrated.id) {
+          setEditorCode(hydrated.code);
+          setApplyTrigger((n) => n + 1);
+        }
+      });
+    }
   }, []);
 
   const handleToggleFavorite = (id: string) => {
@@ -1693,7 +1937,10 @@ export default function App() {
 
   const handleExportPreset = async (target?: 'native' | 'milk-ini' | 'butterchurn-json') => {
     try {
-      const payload = await getExportPayload(activePreset, editorCode, target);
+      const hydrated =
+        !editorCode && activePreset.url ? await ensurePresetHydrated(activePreset) : activePreset;
+      const sourceCode = editorCode || hydrated.code;
+      const payload = await getExportPayload(hydrated, sourceCode, target);
       const blob = new Blob([payload.content], { type: payload.mimeType });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -1779,27 +2026,44 @@ export default function App() {
       : audioSource === 'mic'
         ? 'Canlı Mikrofon Girişi'
         : activeTrack
-          ? `${activeTrack.title} — ${activeTrack.artist}`
+          ? [
+              activeTrack.title,
+              activeTrack.musicalKey || null,
+              typeof activeTrack.bpm === 'number' && activeTrack.bpm > 0
+                ? `${activeTrack.bpm} BPM`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')
           : 'Audio seçilməyib';
+
+  const handleSeek = useCallback(
+    (time: number) => {
+      if (bufferModeRef.current && audioEngine.isBufferActive()) {
+        audioEngine.seekBufferPlayback(time, isPlaying, mixer.playbackRate, () =>
+          advanceAfterEndedRef.current()
+        );
+        setCurrentTime(time);
+        return;
+      }
+      if (audioElRef.current) {
+        audioElRef.current.currentTime = time;
+        setCurrentTime(time);
+      }
+    },
+    [audioEngine, isPlaying, mixer.playbackRate]
+  );
 
   const dataAccent = isRecording ? 'orange' : section === 'audio' ? 'cyan' : 'emerald';
 
   return (
     <div
       data-accent={dataAccent}
-      className="h-screen w-screen overflow-hidden flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-[72px] sm:pb-[80px]"
+      className="h-screen w-screen overflow-hidden flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]"
     >
       <audio ref={audioElRef} preload="metadata" className="hidden" />
 
-      <TopBar
-        section={section}
-        theme={theme}
-        onChangeSection={setSection}
-        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-        onOpenInfo={() => setShowInfoModal(true)}
-      />
-
-      {/* Main Content Area Between TopBar and FixedBottomBar */}
+      {/* Main Content Area Directly Above Unified Fixed Bottom Dock (Zero Overlap!) */}
       <main className="flex-1 min-h-0 flex flex-col md:flex-row relative overflow-hidden">
         {section === 'audio' && activeAudioPanel !== null ? (
           <div className="flex-1 min-h-0 overflow-hidden">
@@ -1870,8 +2134,8 @@ export default function App() {
                 activeTab={libraryTab}
                 tracks={tracks}
                 activeTrackId={activeTrackId}
-                currentTime={currentTime}
-                duration={duration}
+                currentTime={audioSource === 'file' ? currentTime : 0}
+                duration={audioSource === 'file' ? duration : 0}
                 shuffle={shuffle}
                 repeatMode={repeatMode}
                 crossTabPlayback={crossTabPlayback}
@@ -1884,19 +2148,7 @@ export default function App() {
                 onAddFiles={(fl) => void handleIngestFiles(fl)}
                 onAddUrl={handleAddUrlTrack}
                 onRefreshDefaultFolder={() => void refreshDefaultAudioFolder(true)}
-                onSeek={(time) => {
-                  if (bufferModeRef.current && audioEngine.isBufferActive()) {
-                    audioEngine.seekBufferPlayback(time, isPlaying, mixer.playbackRate, () =>
-                      advanceAfterEndedRef.current()
-                    );
-                    setCurrentTime(time);
-                    return;
-                  }
-                  if (audioElRef.current) {
-                    audioElRef.current.currentTime = time;
-                    setCurrentTime(time);
-                  }
-                }}
+                onSeek={handleSeek}
                 onToggleShuffle={() => setShuffle((s) => !s)}
                 onCycleRepeat={() =>
                   setRepeatMode((r) => (r === 'off' ? 'all' : r === 'all' ? 'one' : 'off'))
@@ -1939,6 +2191,9 @@ export default function App() {
               editorCode={editorCode}
               applyTrigger={applyTrigger}
               milkRendererMode={milkRendererMode}
+              trackUrl={audioSource === 'file' ? activeTrack?.url : undefined}
+              trackTime={audioSource === 'file' ? currentTime : 0}
+              trackDuration={audioSource === 'file' ? duration : 0}
               isRecording={isRecording}
               recordSeconds={recordSeconds}
               onToggleRecord={() => void handleToggleRecordVideo()}
@@ -2022,10 +2277,16 @@ export default function App() {
 
       <FixedBottomBar
         section={section}
+        theme={theme}
         activeAudioPanel={activeAudioPanel}
         activeVisualPanel={activeVisualPanel}
         trackTitle={activeTitle}
+        currentTime={audioSource === 'file' ? currentTime : 0}
+        duration={audioSource === 'file' ? duration : 0}
         isPlaying={isPlaying}
+        onChangeSection={setSection}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        onOpenInfo={() => setShowInfoModal(true)}
         onSelectAudioPanel={setActiveAudioPanel}
         onSelectVisualPanel={setActiveVisualPanel}
         onClickTrackTitle={() => {
@@ -2035,6 +2296,7 @@ export default function App() {
             setLibraryTab(activeTrack.sourceTab);
           }
         }}
+        onSeek={handleSeek}
         onPrev={handlePrevTrack}
         onTogglePlay={() => void handleTogglePlay()}
         onNext={handleNextTrack}
@@ -2045,7 +2307,7 @@ export default function App() {
       {/* Toast Stack */}
       <div
         aria-live="polite"
-        className="fixed bottom-22 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none max-w-[92vw]"
+        className="fixed bottom-28 sm:bottom-24 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none max-w-[92vw]"
       >
         {toasts.map((t) => (
           <div

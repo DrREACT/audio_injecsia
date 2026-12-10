@@ -7,11 +7,13 @@ import {
   serializeMilkToIni,
 } from '../engines/MilkDropEngine';
 import type {
+  AudioMotionPresetConfig,
   ClassicPresetConfig,
   EngineId,
   PresetSourceFormat,
   SpatialPresetConfig,
   VisualizerPreset,
+  WaveSurferPresetConfig,
 } from '../types/visualizer';
 
 export interface ParsedImportedPreset {
@@ -82,7 +84,7 @@ export async function detectAndParsePresetFile(
   textContent: string
 ): Promise<ParsedImportedPreset> {
   const lower = filename.toLowerCase();
-  const baseName = filename.replace(/\.[^.]+$/, '') || 'İmport Olunmuş Preset';
+  const baseName = filename.replace(/\.(milk\.json|vis\.json|3d\.json|ws\.json|am\.json|viz\.js|[^.]+)$/i, '') || 'İmport Olunmuş Preset';
   const trimmed = textContent.trim();
 
   if (!trimmed) {
@@ -131,7 +133,7 @@ export async function detectAndParsePresetFile(
     };
   }
 
-  // 3. JSON-based presets (Butterchurn, Classic Spectrum, Spatial 3D)
+  // 3. JSON-based presets (Butterchurn, Classic Spectrum, Spatial 3D, WaveSurfer, AudioMotion)
   if (trimmed.startsWith('{')) {
     const json = JSON.parse(trimmed) as Record<string, unknown>;
     if (json.engine === 'classic') {
@@ -163,6 +165,40 @@ export async function detectAndParsePresetFile(
           description: `${filename} — 3D Spatial vizualizasiya səhnəsi.`,
           code: JSON.stringify(cfg, null, 2),
           parsedSpatial: cfg,
+          isCustom: true,
+        },
+      };
+    }
+
+    if (json.engine === 'wavesurfer' || lower.endsWith('.ws.json')) {
+      const cfg = json as unknown as WaveSurferPresetConfig;
+      return {
+        preset: {
+          id: `custom-${Date.now()}`,
+          name: String(cfg.name || baseName),
+          engine: 'wavesurfer',
+          format: 'wavesurfer-json',
+          originTag: 'WaveSurfer.js JSON',
+          description: `${filename} — WaveSurfer.js dalğa forması preseti.`,
+          code: JSON.stringify(cfg, null, 2),
+          parsedWaveSurfer: cfg,
+          isCustom: true,
+        },
+      };
+    }
+
+    if (json.engine === 'audiomotion' || lower.endsWith('.am.json')) {
+      const cfg = json as unknown as AudioMotionPresetConfig;
+      return {
+        preset: {
+          id: `custom-${Date.now()}`,
+          name: String(cfg.name || baseName),
+          engine: 'audiomotion',
+          format: 'audiomotion-json',
+          originTag: 'AudioMotion-Analyzer JSON',
+          description: `${filename} — AudioMotion-Analyzer spektr preseti.`,
+          code: JSON.stringify(cfg, null, 2),
+          parsedAudioMotion: cfg,
           isCustom: true,
         },
       };
@@ -227,7 +263,7 @@ export async function detectAndParsePresetFile(
   }
 
   throw new Error(
-    `"${filename}" faylının formatı tanınmadı. Dəstəklənən formatlar: .milk, .json, .glsl, .frag, .fs, .js, .vis, .ini`
+    `"${filename}" faylının formatı tanınmadı. Dəstəklənən formatlar: .milk, .json, .ws.json, .am.json, .glsl, .frag, .fs, .js, .vis, .ini`
   );
 }
 
@@ -278,6 +314,8 @@ export async function getExportPayload(
     classic: 'vis.json',
     spatial3d: '3d.json',
     script: 'viz.js',
+    wavesurfer: 'ws.json',
+    audiomotion: 'am.json',
   };
 
   const mimeMap: Record<PresetSourceFormat, string> = {
@@ -287,6 +325,8 @@ export async function getExportPayload(
     'classic-json': 'application/json;charset=utf-8',
     'spatial3d-json': 'application/json;charset=utf-8',
     'js-script': 'text/javascript;charset=utf-8',
+    'wavesurfer-json': 'application/json;charset=utf-8',
+    'audiomotion-json': 'application/json;charset=utf-8',
   };
 
   return {

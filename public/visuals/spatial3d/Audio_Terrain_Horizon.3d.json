@@ -1,0 +1,15 @@
+{
+  "engine": "spatial3d",
+  "name": "3D Audio Terrain Horizon",
+  "scene": "terrain-mesh",
+  "density": 28,
+  "speed": 1.2,
+  "reactivity": 1.4,
+  "fov": 380,
+  "particleSize": 2.5,
+  "primaryColor": "#38bdf8",
+  "secondaryColor": "#f0883e",
+  "backgroundColor": "#07090f",
+  "wireframe": true,
+  "bloom": 10
+}

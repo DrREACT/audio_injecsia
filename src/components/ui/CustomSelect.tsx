@@ -68,15 +68,16 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     const spaceBelow = window.innerHeight - rect.bottom - 12;
     const spaceAbove = rect.top - 12;
     const openUp = spaceBelow < 210 && spaceAbove > spaceBelow;
-    const maxHeight = Math.max(140, Math.min(320, openUp ? spaceAbove : spaceBelow));
-    const desiredWidth = Math.max(rect.width, 180);
-    const maxLeft = Math.max(8, window.innerWidth - desiredWidth - 8);
-    const left = Math.min(rect.left, maxLeft);
+    const maxHeight = Math.max(120, Math.min(320, openUp ? spaceAbove : spaceBelow));
+    const maxViewportW = Math.max(120, window.innerWidth - 12);
+    const desiredWidth = Math.min(Math.max(rect.width, 160), maxViewportW);
+    const maxLeft = Math.max(6, window.innerWidth - desiredWidth - 6);
+    const left = Math.max(6, Math.min(rect.left, maxLeft));
 
     setCoords({
       top: openUp ? rect.top - 4 : rect.bottom + 4,
       left,
-      width: Math.min(desiredWidth, window.innerWidth - 16),
+      width: desiredWidth,
       maxHeight,
       openUp,
     });

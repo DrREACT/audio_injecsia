@@ -78,29 +78,27 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
   return (
     <section
       aria-label="Ekvalazer paneli"
-      className="h-full flex flex-col bg-[var(--bg-canvas)] overflow-hidden p-2 sm:p-4"
+      className="h-full flex flex-col bg-[var(--bg-canvas)] overflow-hidden p-1.5 sm:p-4"
     >
-      <div className="max-w-[1600px] w-full flex-1 min-h-0 mx-auto bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-3 sm:p-4 flex flex-col gap-3">
+      <div className="max-w-[1600px] w-full flex-1 min-h-0 mx-auto bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-2 sm:p-4 flex flex-col gap-2.5 sm:gap-3 overflow-y-auto sm:overflow-hidden">
         {/* Header with Active/Bypass, Reset, Close */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--border-subtle)] shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 pb-2 border-b border-[var(--border-subtle)] shrink-0">
+          <div className="flex items-center gap-1.5 min-w-0">
             <SlidersHorizontal className="w-4 h-4 text-[var(--accent)] shrink-0" />
-            <h2 className="text-sm sm:text-base font-bold text-[var(--text-primary)] truncate">
+            <h2 className="text-xs sm:text-base font-bold text-[var(--text-primary)] truncate">
               Ekvalazer ({bandCount} Zolaq · 5Hz–20kHz)
             </h2>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
               onClick={onToggleBypass}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-colors ${
-                !bypass
-                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent'
-                  : 'bg-[var(--bg-elevated)] text-[var(--text-muted)] border-[var(--border-subtle)]'
+              className={`px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 dj-led-btn ${
+                !bypass ? 'dj-led-btn-active' : 'text-[var(--text-muted)]'
               }`}
             >
-              <Power className="w-3.5 h-3.5" />
+              <Power className="w-3.5 h-3.5 shrink-0" />
               <span>{bypass ? 'Söndürülüb' : 'Aktiv'}</span>
             </button>
 
@@ -108,9 +106,9 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
               type="button"
               onClick={onResetFlat}
               title="Ekvalazeri sıfırla (Flat)"
-              className="px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--accent)] flex items-center gap-1"
+              className="px-2 py-1 rounded-lg text-[11px] font-medium text-[var(--text-primary)] dj-led-btn flex items-center gap-1"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">Sıfırla</span>
             </button>
 
@@ -118,7 +116,7 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Ekvalazeri bağla"
-              className="p-1.5 rounded-lg bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)]"
+              className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] dj-led-btn"
             >
               <X className="w-4 h-4" />
             </button>
@@ -126,14 +124,14 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
         </div>
 
         {/* Controls Bar: Band Count (16 / 32 / 64) + CustomSelect Presets + Add Custom */}
-        <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-1 bg-[var(--bg-input)] p-1 rounded-lg border border-[var(--border-subtle)]">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1 bg-[var(--bg-input)] p-1 rounded-lg border border-[var(--border-subtle)] max-w-full">
             {([16, 32, 64] as EqBandCount[]).map((cnt) => (
               <button
                 key={cnt}
                 type="button"
                 onClick={() => onChangeBandCount(cnt)}
-                className={`px-2.5 py-1 rounded-md text-xs font-semibold tabular-nums transition-colors ${
+                className={`px-2 py-1 rounded-md text-[11px] sm:text-xs font-semibold tabular-nums transition-colors ${
                   bandCount === cnt
                     ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -144,8 +142,8 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-[160px] justify-end">
-            <div className="w-full sm:w-64">
+          <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0 justify-end">
+            <div className="w-full sm:w-64 min-w-0">
               <CustomSelect
                 ariaLabel="Ekvalazer preseti seçin"
                 value={activePresetId}
@@ -161,9 +159,9 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
             <button
               type="button"
               onClick={() => setShowNewForm((s) => !s)}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--bg-elevated)] hover:border-[var(--accent)] border border-[var(--border-subtle)] text-[var(--text-primary)] flex items-center gap-1 whitespace-nowrap"
+              className="px-2 py-1.5 rounded-lg text-[11px] font-semibold dj-led-btn text-[var(--text-primary)] flex items-center gap-1 whitespace-nowrap"
             >
-              <Plus className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <Plus className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
               <span>Fərdi Preset</span>
             </button>
 
@@ -172,7 +170,7 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
                 type="button"
                 onClick={() => onDeleteCustomPreset(selectedPreset.id)}
                 aria-label="Fərdi preseti sil"
-                className="p-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-rose-500 hover:bg-rose-500/10"
+                className="p-1.5 rounded-lg dj-led-btn text-rose-500 hover:bg-rose-500/10"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -184,14 +182,14 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
         {showNewForm && (
           <form
             onSubmit={handleSave}
-            className="flex flex-wrap items-center gap-2 bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg p-2.5 shrink-0"
+            className="flex flex-wrap items-center gap-1.5 bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg p-2 shrink-0"
           >
             <input
               type="text"
               value={newPresetName}
               onChange={(e) => setNewPresetName(e.target.value)}
               placeholder="Yeni preset adı..."
-              className="flex-1 min-w-[120px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md px-2.5 py-1.5 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+              className="flex-1 min-w-0 w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md px-2 py-1.5 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
             />
             <button
               type="submit"
@@ -203,35 +201,35 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
         )}
 
         {/* Circular Rotary Knobs for Preamp, Low Shelf, High Shelf */}
-        <div className="grid grid-cols-3 gap-2 sm:gap-4 bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-xl py-2.5 px-2 sm:px-6 shrink-0">
+        <div className="grid grid-cols-1 min-[210px]:grid-cols-3 gap-2 sm:gap-4 bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-xl py-2 px-1.5 sm:px-6 shrink-0">
           <RotaryKnob
-            label="Preamp (Ön Güc)"
+            label="Preamp"
             value={preamp}
             min={-15}
             max={15}
             step={0.5}
             defaultValue={0}
-            size={56}
+            size={54}
             onChange={onChangePreamp}
           />
           <RotaryKnob
-            label="Alçaq Tezliklər"
+            label="Alçaq Tezlik"
             value={lowGain}
             min={-12}
             max={12}
             step={0.5}
             defaultValue={0}
-            size={56}
+            size={54}
             onChange={onChangeLowGain}
           />
           <RotaryKnob
-            label="Yüksək Tezliklər"
+            label="Yüksək Tezlik"
             value={highGain}
             min={-12}
             max={12}
             step={0.5}
             defaultValue={0}
-            size={56}
+            size={54}
             onChange={onChangeHighGain}
           />
         </div>

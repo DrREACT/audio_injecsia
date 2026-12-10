@@ -57,7 +57,7 @@ export const VisualDrawer: React.FC<VisualDrawerProps> = ({
     <aside
       aria-label="Vizualizasiya menyu paneli"
       style={{ '--mobile-drawer-h': `${mobileHeightVh}vh` } as React.CSSProperties}
-      className="fixed md:static bottom-[72px] sm:bottom-[80px] left-0 right-0 md:bottom-auto md:left-auto md:right-auto z-30 h-[var(--mobile-drawer-h)] md:h-full w-full md:w-[370px] lg:w-[430px] shrink-0 bg-[var(--bg-surface)] border-t md:border-t-0 md:border-l border-[var(--border-subtle)] flex flex-col shadow-2xl md:shadow-none"
+      className="absolute md:static bottom-0 left-0 right-0 md:bottom-auto md:left-auto md:right-auto z-30 h-[var(--mobile-drawer-h)] max-h-full md:h-full w-full md:w-[370px] lg:w-[430px] shrink-0 bg-[var(--bg-surface)] border-t md:border-t-0 md:border-l border-[var(--border-subtle)] flex flex-col shadow-2xl md:shadow-none"
     >
       {/* Mobile Draggable Top-Border Resize Handle */}
       <div
@@ -74,8 +74,8 @@ export const VisualDrawer: React.FC<VisualDrawerProps> = ({
       </div>
 
       {/* Drawer Header Tabs + Explicit Close Button (NO outside-click close!) */}
-      <div className="px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-1 bg-[var(--bg-input)] p-0.5 rounded-lg border border-[var(--border-subtle)] min-w-0 overflow-x-auto">
+      <div className="px-2 sm:px-3 py-1.5 sm:py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-1.5 shrink-0">
+        <div className="flex items-center gap-0.5 sm:gap-1 bg-[var(--bg-input)] p-0.5 rounded-lg border border-[var(--border-subtle)] min-w-0 overflow-x-auto">
           {(
             [
               { id: 'editor', label: 'Redaktor', icon: Code2 },
@@ -90,14 +90,15 @@ export const VisualDrawer: React.FC<VisualDrawerProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectPanel(item.id)}
-                className={`px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1 whitespace-nowrap transition-colors ${
+                title={item.label}
+                className={`px-1.5 sm:px-2 py-1 rounded-md text-[11px] sm:text-xs font-medium flex items-center gap-1 whitespace-nowrap transition-colors ${
                   active
                     ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{item.label}</span>
+                <span className="hidden min-[230px]:inline">{item.label}</span>
               </button>
             );
           })}
@@ -107,7 +108,7 @@ export const VisualDrawer: React.FC<VisualDrawerProps> = ({
           type="button"
           onClick={onClose}
           aria-label="Paneli bağla"
-          className="p-1.5 rounded-lg bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] shrink-0"
+          className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] dj-led-btn shrink-0"
         >
           <X className="w-4 h-4" />
         </button>

@@ -1,0 +1,17 @@
+{
+  "engine": "classic",
+  "name": "jetAudio Horizon Wave & Bars",
+  "mode": "jetaudio-ribbon",
+  "barCount": 56,
+  "sensitivity": 1.25,
+  "smoothing": 0.74,
+  "peakFalloff": 1.3,
+  "mirror": true,
+  "glow": 14,
+  "primaryColor": "#38bdf8",
+  "secondaryColor": "#818cf8",
+  "accentColor": "#f59e0b",
+  "backgroundColor": "#070a10",
+  "lineWidth": 2.6,
+  "rotationSpeed": 0
+}

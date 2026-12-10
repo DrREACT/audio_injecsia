@@ -95,14 +95,14 @@ export const VideoRecorderPanel: React.FC<VideoRecorderPanelProps> = ({
   const secs = (recordSeconds % 60).toString().padStart(2, '0');
 
   return (
-    <div className="flex-1 overflow-y-auto p-3.5 space-y-3.5 text-xs">
+    <div className="flex-1 overflow-y-auto overflow-x-hidden p-2 sm:p-3.5 space-y-2.5 sm:space-y-3.5 text-xs">
       {/* Default Canvas Info Banner + Reset */}
-      <div className="bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-xl p-3 flex items-center justify-between gap-2">
+      <div className="bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-xl p-2 sm:p-3 flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5 min-w-0">
-          <div className="font-semibold text-[var(--text-primary)]">
+          <div className="font-semibold text-[var(--text-primary)] truncate">
             Default Kanvas Ölçüsü
           </div>
-          <div className="text-[var(--text-secondary)] tabular-nums">
+          <div className="text-[var(--text-secondary)] tabular-nums text-[11px]">
             Cari ekran: <strong>{canvasSize.width} × {canvasSize.height} px</strong>
           </div>
         </div>
@@ -112,7 +112,7 @@ export const VideoRecorderPanel: React.FC<VideoRecorderPanelProps> = ({
           disabled={isRecording}
           onClick={onResetSettings}
           title="Video ayarlarını sıfırla"
-          className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent)] text-[var(--text-primary)] flex items-center gap-1 disabled:opacity-50 shrink-0"
+          className="px-2 py-1 rounded-lg dj-led-btn text-[var(--text-primary)] flex items-center gap-1 disabled:opacity-50 shrink-0"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           <span>Sıfırla</span>
@@ -147,7 +147,7 @@ export const VideoRecorderPanel: React.FC<VideoRecorderPanelProps> = ({
       <div>
         <label className="block text-[var(--text-muted)] mb-1">Video Ölçüsü (Resolution)</label>
         {settings.aspectRatio === 'canvas' ? (
-          <div className="bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-2 text-[var(--text-primary)] tabular-nums">
+          <div className="bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-2 text-[var(--text-primary)] tabular-nums truncate">
             Default Kanvas: {canvasSize.width} × {canvasSize.height} px
           </div>
         ) : (
@@ -165,7 +165,7 @@ export const VideoRecorderPanel: React.FC<VideoRecorderPanelProps> = ({
       </div>
 
       {/* FPS & Bitrate */}
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 min-[220px]:grid-cols-2 gap-2">
         <div>
           <label className="block text-[var(--text-muted)] mb-1">FPS (Kadr/san)</label>
           <CustomSelect

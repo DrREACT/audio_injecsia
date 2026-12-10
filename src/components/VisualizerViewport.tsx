@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, Eye, EyeOff, Maximize2, Minimize2, Square, Video } from 'lucide-react';
 import type { AudioEngine } from '../audio/AudioEngine';
+import { AudioMotionEngine } from '../engines/AudioMotionEngine';
 import { ClassicSpectrumEngine } from '../engines/ClassicSpectrumEngine';
 import { GlslShaderEngine } from '../engines/GlslShaderEngine';
 import { MilkDropEngine, resolveMilkBackend } from '../engines/MilkDropEngine';
 import { ScriptedCanvasEngine } from '../engines/ScriptedCanvasEngine';
 import { Spatial3DEngine } from '../engines/Spatial3DEngine';
+import { WaveSurferEngine } from '../engines/WaveSurferEngine';
 import type {
   AudioTelemetry,
   EngineDiagnostic,
@@ -21,6 +23,9 @@ interface VisualizerViewportProps {
   editorCode: string;
   applyTrigger: number;
   milkRendererMode: MilkRendererMode;
+  trackUrl?: string;
+  trackTime?: number;
+  trackDuration?: number;
   isRecording: boolean;
   recordSeconds: number;
   onToggleRecord: () => void;
@@ -37,6 +42,9 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
   editorCode,
   applyTrigger,
   milkRendererMode,
+  trackUrl,
+  trackTime,
+  trackDuration,
   isRecording,
   recordSeconds,
   onToggleRecord,
@@ -55,6 +63,10 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
   const classicRef = useRef<ClassicSpectrumEngine | null>(null);
   const spatialRef = useRef<Spatial3DEngine | null>(null);
   const scriptRef = useRef<ScriptedCanvasEngine | null>(null);
+  const wavesurferRef = useRef<WaveSurferEngine | null>(null);
+  const audiomotionRef = useRef<AudioMotionEngine | null>(null);
+  const playbackSyncRef = useRef({ url: trackUrl || '', time: trackTime || 0, duration: trackDuration || 0 });
+  playbackSyncRef.current = { url: trackUrl || '', time: trackTime || 0, duration: trackDuration || 0 };
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [contextLost, setContextLost] = useState(false);
@@ -132,6 +144,10 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
     spatialRef.current = null;
     scriptRef.current?.dispose();
     scriptRef.current = null;
+    wavesurferRef.current?.dispose();
+    wavesurferRef.current = null;
+    audiomotionRef.current?.dispose();
+    audiomotionRef.current = null;
 
     let unsubscribeBus: (() => void) | null = null;
     const preset = latestPresetRef.current;
@@ -210,6 +226,28 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
         });
         engine.resize(width, height);
         scriptRef.current = engine;
+      } else if (preset.engine === 'wavesurfer') {
+        const engine = new WaveSurferEngine(canvas, preset.parsedWaveSurfer);
+        engine.resize(width, height);
+        engine.setPlaybackSync(
+          playbackSyncRef.current.url,
+          playbackSyncRef.current.time,
+          playbackSyncRef.current.duration
+        );
+        wavesurferRef.current = engine;
+      } else if (preset.engine === 'audiomotion') {
+        const ctx = audioEngine.ensureContext();
+        const engine = new AudioMotionEngine(
+          canvas,
+          ctx,
+          audioEngine.getAnalysisBus(),
+          preset.parsedAudioMotion
+        );
+        engine.resize(width, height);
+        audiomotionRef.current = engine;
+        unsubscribeBus = audioEngine.onBusReady((busNode) => {
+          engine.connectAudio(busNode);
+        });
       }
     } catch (err) {
       onDiagnostic({
@@ -228,6 +266,8 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
         classicRef.current?.resize(w, h);
         spatialRef.current?.resize(w, h);
         scriptRef.current?.resize(w, h);
+        wavesurferRef.current?.resize(w, h);
+        audiomotionRef.current?.resize(w, h);
       }
     });
     resizeObserver.observe(stage);
@@ -248,6 +288,10 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
       spatialRef.current = null;
       scriptRef.current?.dispose();
       scriptRef.current = null;
+      wavesurferRef.current?.dispose();
+      wavesurferRef.current = null;
+      audiomotionRef.current?.dispose();
+      audiomotionRef.current = null;
     };
   }, [
     canvasKey,
@@ -288,6 +332,10 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
       onDiagnostic(spatialRef.current.loadConfig(code));
     } else if (preset.engine === 'script' && scriptRef.current) {
       onDiagnostic(scriptRef.current.loadScript(code));
+    } else if (preset.engine === 'wavesurfer' && wavesurferRef.current) {
+      onDiagnostic(wavesurferRef.current.loadConfig(code));
+    } else if (preset.engine === 'audiomotion' && audiomotionRef.current) {
+      onDiagnostic(audiomotionRef.current.loadConfig(code));
     }
 
     return () => {
@@ -324,6 +372,15 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
         spatialRef.current.render(frame);
       } else if (scriptRef.current) {
         scriptRef.current.render(frame);
+      } else if (wavesurferRef.current) {
+        wavesurferRef.current.setPlaybackSync(
+          playbackSyncRef.current.url,
+          playbackSyncRef.current.time,
+          playbackSyncRef.current.duration
+        );
+        wavesurferRef.current.render(frame);
+      } else if (audiomotionRef.current) {
+        audiomotionRef.current.render();
       }
 
       frameCounter += 1;
@@ -450,12 +507,12 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
           </div>
         )}
 
-        {/* Bottom-Left Real Audio Telemetry HUD (toggleable via 4th button) */}
+        {/* Bottom-Left Real Audio Telemetry HUD (toggleable via 4th button, responsive down to 150px) */}
         {showHud && (
-          <div className="absolute bottom-13 left-2 sm:bottom-3 sm:left-3 z-10 pointer-events-none bg-black/60 backdrop-blur-sm border border-white/15 rounded-lg px-2 sm:px-3 py-1.5 text-[10px] sm:text-[11px] text-white flex flex-wrap items-center gap-x-2.5 sm:gap-x-3.5 gap-y-1 max-w-[calc(100%-1rem)] sm:max-w-[calc(100%-15rem)]">
-            <div className="flex items-center gap-1.5">
+          <div className="hidden min-[180px]:flex absolute bottom-12 left-1.5 sm:bottom-3 sm:left-3 z-10 pointer-events-none bg-black/60 backdrop-blur-sm border border-white/15 rounded-lg px-2 sm:px-3 py-1.5 text-[9px] sm:text-[11px] text-white flex-wrap items-center gap-x-2 sm:gap-x-3.5 gap-y-1 max-w-[calc(100%-0.75rem)] sm:max-w-[calc(100%-15rem)]">
+            <div className="flex items-center gap-1">
               <span className="text-white/70">Bas</span>
-              <div className="hidden min-[260px]:block w-8 sm:w-11 h-1.5 bg-white/15 rounded-full overflow-hidden">
+              <div className="hidden min-[240px]:block w-7 sm:w-11 h-1.5 bg-white/15 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-[#f97316]"
                   style={{ width: `${Math.min(100, Math.round(telemetry.bass * 100))}%` }}
@@ -463,9 +520,9 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               <span className="text-white/70">Orta</span>
-              <div className="hidden min-[260px]:block w-8 sm:w-11 h-1.5 bg-white/15 rounded-full overflow-hidden">
+              <div className="hidden min-[240px]:block w-7 sm:w-11 h-1.5 bg-white/15 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-[#06b6d4]"
                   style={{ width: `${Math.min(100, Math.round(telemetry.mid * 100))}%` }}
@@ -473,9 +530,9 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               <span className="text-white/70">Zil</span>
-              <div className="hidden min-[260px]:block w-8 sm:w-11 h-1.5 bg-white/15 rounded-full overflow-hidden">
+              <div className="hidden min-[240px]:block w-7 sm:w-11 h-1.5 bg-white/15 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-[#10b981]"
                   style={{ width: `${Math.min(100, Math.round(telemetry.treble * 100))}%` }}
@@ -492,7 +549,7 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
         )}
 
         {/* Bottom-Right Canvas Action Overlay ONLY (4 Buttons: REC, Screenshot, Hide/Show Bottom HUD, Fullscreen) */}
-        <div className="absolute bottom-2 right-2 sm:bottom-3 sm:right-3 z-20 flex items-center gap-1 bg-black/65 backdrop-blur-md border border-white/15 rounded-lg p-1 max-w-[calc(100%-1rem)]">
+        <div className="absolute bottom-1.5 right-1.5 sm:bottom-3 sm:right-3 z-20 flex flex-wrap items-center justify-end gap-0.5 sm:gap-1 bg-black/65 backdrop-blur-md border border-white/15 rounded-lg p-0.5 sm:p-1 max-w-[calc(100%-0.75rem)]">
           <button
             type="button"
             onClick={onToggleRecord}

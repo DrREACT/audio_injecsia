@@ -1,0 +1,17 @@
+{
+  "engine": "classic",
+  "name": "AIMP Analog VU & Mirror Spectrum",
+  "mode": "aimp-vu-mirror",
+  "barCount": 64,
+  "sensitivity": 1.35,
+  "smoothing": 0.76,
+  "peakFalloff": 1.2,
+  "mirror": true,
+  "glow": 12,
+  "primaryColor": "#f0883e",
+  "secondaryColor": "#38bdf8",
+  "accentColor": "#fb7185",
+  "backgroundColor": "#090c12",
+  "lineWidth": 2.5,
+  "rotationSpeed": 0
+}
