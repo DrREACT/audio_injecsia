@@ -1,0 +1,23 @@
+{
+  "engine": "wavejs",
+  "name": "Wave.js — Mirrored Cubes Matrix",
+  "backgroundColor": "#05080d",
+  "trailAlpha": 0.35,
+  "rotateSpeed": 0,
+  "glow": 10,
+  "animations": [
+    {
+      "type": "Cubes",
+      "count": 24,
+      "frequencyBand": "mids",
+      "lineWidth": 1.5,
+      "lineColor": "#06b6d4",
+      "fillColor": "rgba(6, 182, 212, 0.55)",
+      "center": true,
+      "mirroredY": true,
+      "mirroredX": true,
+      "gap": 5,
+      "radius": 4
+    }
+  ]
+}

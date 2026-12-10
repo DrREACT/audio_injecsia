@@ -1,17 +1,15 @@
 # Kritik Texniki Qərarlar (DECISIONS)
 
 1. **Audio Keyfiyyəti, EQ Kaskad Q Kalibrləməsi & Ekran Kilidi Stabilliyi:**  
-   Əvvəlki versiyada 64-band rejimində sabit `Q=3.2` + `Q=0.85` alt-bas zolaqları bir-birinin üzərinə minərək `All +5dB` testində `+47.66 dB` pik güclənmə və kəskin rəqəmsal kəsmə yaradırdı. V4-də:
-   - Hər zolağın `Q` əmsalı qonşu tezlik nisbətinə (`stepRatio = (20000/5)^(1/(N-1))`) görə hesablanır (`idealQ * 1.25`) — `All +5dB` simulyasiyasında bütün band rejimləri ~`+5 dB` səviyyəsində qalır;
-   - Bütün 77 preset 16, 32 və 64 band üçün 3 ayrı faylda (`eqPresets16/32/64.ts`) ayrıca hesablanmış əyrilər və `preamp16/32/64` ilə saxlanılır;
-   - `latencyHint: 'playback'`, bit-şəffaf bypass-lar, `MediaSession` və `visibilitychange` bərpası qorunur.
+   16/32/64-band rejimlərinin hamısında `Q` əmsalı qonşu tezlik nisbətinə görə hesablanır (`idealQ * 1.25`), 77 preset 3 ayrıca faylda (`eqPresets16/32/64.ts`) saxlanır.
 2. **Sıfır Native Range/Select & Hardware DJ Kontroller UI:**  
-   Bütün `<input type="range">` elementləri `RotaryKnob`, `VerticalFader` və `DjCrossfader` ilə əvəzlənib. Bütün DJ elementləri pointer capture ilə sürüşdürmə, mouse wheel, klaviatura oxları, ikiqat kliklə sıfırlama və `Shift` basılı olduqda `0.1x` incə tənzimləmə dəstəkləyir.
-3. **7 Mühərrikli Vizualizasiya + Disk Qovluqları (`/public/visuals/<engine>/`) & Lazy Hydration:**  
-   `butterchurn-presets` runtime paketindən tam imtina edilib; bütün 100+ preset diskdə (`/public/visuals/<engine>/`) saxlanır, `/api/visual-presets` vasitəsilə canlı aşkarlanır və yalnız seçiləndə/redaktə olunanda `fetch` ilə yüklənir. `WaveSurferEngine` (`wavesurfer.js` WebAudio peak dekoder) və `AudioMotionEngine` (`audiomotion-analyzer` offscreen canvas + blit) vahid `VisualizerViewport` kanvası və `VideoExporter` axını ilə tam inteqrasiya edilib.
+   Bütün `<input type="range">` elementləri `RotaryKnob`, `VerticalFader` və `DjCrossfader` ilə əvəzlənib (`Shift = 0.1x`).
+3. **20 Mühərrikli Vizualizasiya + Webvs Vendor Middleware & Suite Arxitekturası:**
+   - **`WebvsEngine.ts`:** `webvs` v3.0.0 Webpack 3 / PEGJS qloballarına söykəndiyi üçün Vite bundlerindən kənar `/vendor/webvs/webvs.min.js` + `/vendor/webvs/resources/*.bmp` kimi servis edilir; `Webvs.AnalyserAdapter` birbaşa `AudioAnalysisFrame` alır və `VisualizerViewport`-da ayrıca `canvasKey === 'webvs'` WebGL1 konteksti ilə izolyasiya olunur.
+   - **`WaveJsEngine.ts`:** `@foobar404/wave` v2.0.5 `new Wave(null, canvas, true)` kimi inisializasiya edilir ki, xarici RAF və dublikat AudioContext yaranmasın; bütün 10 animasiya (`Arcs`..`Wave`) vahid RAF dövründən işləyir.
+   - **`ReactAudioVisualizeEngine.ts` & `SuiteVisualEngines.ts`:** `react-audio-visualize`-ın `calculateBarData` / rounded-pill alqoritmi və desktop/video proqramların (`Libvisual`, `GLava`, `VSXu`, `Magic`, `VSDC`, `Renderforest`, `Winamp`, `MediaMonkey`, `PotPlayer`, `VLC`) vizual üslubları eyni Canvas2D və `VideoExporter` kanvasında birləşdirilib.
+   - **Startup Default `INJECSIA_v1_3_7.milk`:** `vite.config.ts` sıralamasında `-1` prioriteti alır və `App.tsx`-də ilkin `activePresetId` kimi seçilir.
 4. **Birləşdirilmiş Alt Panel & Üst-Üstə Düşməyən Flex Arxitektura (`150px`+ Responsiv):**  
-   `TopBar` ləğv edilərək `FixedBottomBar` daxilinə birləşdirilib; `<main>` konteyneri `fixed` əvəzinə `h-screen flex-col` daxilində `flex-1 min-h-0` kimi qurulub ki, alt panel heç bir en ölçüsündə (`150px` daxil) kontentin və ya `VisualDrawer`-in üzərini örtməsin.
-5. **Klient-Tərəfli Audio Analizator (`trackAnalyzer.ts`) & Format Nişanları:**  
-   Treklərin `Key`, `BPM` və `Gain dB` göstəriciləri `AudioContext.decodeAudioData` + Goertzel chromagram (Krumhansl-Schmuckler) + spectral onset avtokorrelyasiyası ilə növbəli hesablanır və `localStorage`-də keşlənir.
-6. **Poweramp `.milk` HLSL Dəstəyi (ProjectM v4.1.8 WASM) & Vite Host İcazəsi:**  
-   `MilkDropEngine` daxilində ikili backend (`ProjectMWasmRenderer` + Butterchurn), WebGL2 kanvas izolyasiyası (`preserveDrawingBuffer: true`) və `vite.config.ts` `server.allowedHosts: true` tam qorunub.
+   `h-screen flex-col` düzülüşü qorunur.
+5. **Klient-Tərəfli Audio Analizator (`trackAnalyzer.ts`) & Poweramp `.milk` HLSL (ProjectM v4.1.8 WASM):**  
+   Bütün V4 funksionallığı tam saxlanılıb.

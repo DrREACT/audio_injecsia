@@ -1,0 +1,19 @@
+{
+  "engine": "wavejs",
+  "name": "Wave.js — Orbital Arcs",
+  "backgroundColor": "#04070e",
+  "trailAlpha": 0.3,
+  "rotateSpeed": 0,
+  "glow": 14,
+  "animations": [
+    {
+      "type": "Arcs",
+      "count": 32,
+      "frequencyBand": "mids",
+      "lineWidth": 3,
+      "lineColor": "#38bdf8",
+      "fillColor": "rgba(56, 189, 248, 0.12)",
+      "rounded": true
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "engine": "vsdc",
+  "name": "VSDC — Neon Pulse Ring",
+  "mode": "neon-title-pulse",
+  "barCount": 64,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 14,
+  "mirror": true,
+  "primaryColor": "#22d3ee",
+  "secondaryColor": "#f43f5e",
+  "accentColor": "#f8fafc",
+  "backgroundColor": "#04060d",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.24
+}

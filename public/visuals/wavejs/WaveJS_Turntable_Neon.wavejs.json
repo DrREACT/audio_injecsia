@@ -1,0 +1,20 @@
+{
+  "engine": "wavejs",
+  "name": "Wave.js — Neon Turntable",
+  "backgroundColor": "#05080f",
+  "trailAlpha": 0.25,
+  "rotateSpeed": 0.4,
+  "glow": 14,
+  "animations": [
+    {
+      "type": "Turntable",
+      "count": 36,
+      "frequencyBand": "mids",
+      "lineWidth": 2,
+      "lineColor": "#22d3ee",
+      "fillColor": "rgba(16, 185, 129, 0.22)",
+      "cubeHeight": 14,
+      "gap": 4
+    }
+  ]
+}

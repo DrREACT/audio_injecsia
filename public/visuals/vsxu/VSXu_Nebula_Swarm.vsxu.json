@@ -1,0 +1,17 @@
+{
+  "engine": "vsxu",
+  "name": "VSXu — Nebula Filament Swarm",
+  "mode": "nebula-swarm",
+  "barCount": 120,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 14,
+  "mirror": true,
+  "primaryColor": "#818cf8",
+  "secondaryColor": "#22d3ee",
+  "accentColor": "#f472b6",
+  "backgroundColor": "#04060c",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.12
+}

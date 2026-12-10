@@ -1,3 +1,15 @@
+export type SuiteEngineId =
+  | 'libvisual'
+  | 'glava'
+  | 'vsxu'
+  | 'magic'
+  | 'vsdc'
+  | 'renderforest'
+  | 'winamp'
+  | 'mediamonkey'
+  | 'potplayer'
+  | 'vlc';
+
 export type EngineId =
   | 'milkdrop'
   | 'glsl'
@@ -5,7 +17,11 @@ export type EngineId =
   | 'spatial3d'
   | 'script'
   | 'wavesurfer'
-  | 'audiomotion';
+  | 'audiomotion'
+  | 'webvs'
+  | 'react-audio-visualize'
+  | 'wavejs'
+  | SuiteEngineId;
 
 export type MilkRendererMode = 'auto' | 'projectm' | 'butterchurn';
 export type MilkActiveBackend = 'projectm' | 'butterchurn';
@@ -18,7 +34,20 @@ export type PresetSourceFormat =
   | 'spatial3d-json'
   | 'js-script'
   | 'wavesurfer-json'
-  | 'audiomotion-json';
+  | 'audiomotion-json'
+  | 'webvs-json'
+  | 'rav-json'
+  | 'wavejs-json'
+  | 'libvisual-json'
+  | 'glava-json'
+  | 'vsxu-json'
+  | 'magic-json'
+  | 'vsdc-json'
+  | 'renderforest-json'
+  | 'winamp-json'
+  | 'mediamonkey-json'
+  | 'potplayer-json'
+  | 'vlc-json';
 
 export type AppSection = 'audio' | 'vizual';
 export type AudioSubPanel = 'eq' | 'mixer' | 'library' | 'extras' | null;
@@ -217,6 +246,86 @@ export interface AudioMotionPresetConfig {
   backgroundColor?: string;
 }
 
+export type WaveJsAnimationName =
+  | 'Arcs'
+  | 'Circles'
+  | 'Cubes'
+  | 'Flower'
+  | 'Glob'
+  | 'Lines'
+  | 'Shine'
+  | 'Square'
+  | 'Turntable'
+  | 'Wave';
+
+export interface WaveJsLayerConfig {
+  type: WaveJsAnimationName;
+  count?: number;
+  diameter?: number;
+  lineWidth?: number;
+  lineColor?: string;
+  fillColor?: string;
+  frequencyBand?: 'base' | 'lows' | 'mids' | 'highs';
+  rounded?: boolean;
+  mirroredX?: boolean;
+  mirroredY?: boolean;
+  top?: boolean;
+  bottom?: boolean;
+  left?: boolean;
+  right?: boolean;
+  center?: boolean;
+  rotate?: number;
+  gap?: number;
+  cubeHeight?: number;
+  radius?: number;
+}
+
+export interface WaveJsPresetConfig {
+  engine: 'wavejs';
+  name: string;
+  backgroundColor: string;
+  trailAlpha: number;
+  rotateSpeed: number;
+  glow: number;
+  animations: WaveJsLayerConfig[];
+}
+
+export type RavStyleMode = 'live-bars' | 'waveform-envelope' | 'dual-bars' | 'circular-bars';
+
+export interface ReactAudioVisualizeConfig {
+  engine: 'react-audio-visualize';
+  name: string;
+  styleMode: RavStyleMode;
+  barWidth: number;
+  gap: number;
+  barRadius: number;
+  barColor: string;
+  barColorSecondary: string;
+  backgroundColor: string;
+  smoothing: number;
+  sensitivity: number;
+  glow: number;
+  mirror: boolean;
+}
+
+export interface SuiteVisualPresetConfig {
+  engine: SuiteEngineId;
+  name: string;
+  mode: string;
+  barCount: number;
+  sensitivity: number;
+  smoothing: number;
+  speed: number;
+  glow: number;
+  mirror: boolean;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  backgroundColor: string;
+  lineWidth: number;
+  trailAlpha: number;
+}
+
 export interface VisualizerPreset {
   id: string;
   name: string;
@@ -232,6 +341,9 @@ export interface VisualizerPreset {
   parsedSpatial?: SpatialPresetConfig;
   parsedWaveSurfer?: WaveSurferPresetConfig;
   parsedAudioMotion?: AudioMotionPresetConfig;
+  parsedWaveJs?: WaveJsPresetConfig;
+  parsedRav?: ReactAudioVisualizeConfig;
+  parsedSuite?: SuiteVisualPresetConfig;
   isCustom?: boolean;
   isFavorite?: boolean;
 }

@@ -1,0 +1,17 @@
+{
+  "engine": "winamp",
+  "name": "Winamp — TinyFull Oscilloscope",
+  "mode": "tinyfull-scope",
+  "barCount": 96,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 14,
+  "mirror": true,
+  "primaryColor": "#4ade80",
+  "secondaryColor": "#22d3ee",
+  "accentColor": "#ffffff",
+  "backgroundColor": "#03060a",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.2
+}

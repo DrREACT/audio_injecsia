@@ -1,0 +1,15 @@
+{
+  "engine": "react-audio-visualize",
+  "name": "React Audio Visualize — Circular Halo",
+  "styleMode": "circular-bars",
+  "barWidth": 4,
+  "gap": 2,
+  "barRadius": 50,
+  "barColor": "#f97316",
+  "barColorSecondary": "#fbbf24",
+  "backgroundColor": "#06070c",
+  "smoothing": 0.52,
+  "sensitivity": 1.35,
+  "glow": 18,
+  "mirror": true
+}

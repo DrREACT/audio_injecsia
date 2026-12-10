@@ -1,0 +1,20 @@
+{
+  "engine": "wavejs",
+  "name": "Wave.js — Liquid Glob Pulse",
+  "backgroundColor": "#060811",
+  "trailAlpha": 0.25,
+  "rotateSpeed": 0.2,
+  "glow": 18,
+  "animations": [
+    {
+      "type": "Glob",
+      "count": 96,
+      "frequencyBand": "base",
+      "lineWidth": 2.5,
+      "lineColor": "#10b981",
+      "fillColor": "rgba(16, 185, 129, 0.2)",
+      "rounded": true,
+      "mirroredX": true
+    }
+  ]
+}

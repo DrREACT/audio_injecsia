@@ -1,0 +1,17 @@
+{
+  "engine": "libvisual",
+  "name": "Libvisual — Oinksie Geo Rings",
+  "mode": "oinksie",
+  "barCount": 64,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.3,
+  "glow": 14,
+  "mirror": true,
+  "primaryColor": "#f97316",
+  "secondaryColor": "#facc15",
+  "accentColor": "#38bdf8",
+  "backgroundColor": "#070811",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.18
+}

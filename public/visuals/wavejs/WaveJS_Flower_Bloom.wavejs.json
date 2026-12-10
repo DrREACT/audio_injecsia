@@ -1,0 +1,18 @@
+{
+  "engine": "wavejs",
+  "name": "Wave.js — Harmonic Flower",
+  "backgroundColor": "#070912",
+  "trailAlpha": 0.22,
+  "rotateSpeed": 0.35,
+  "glow": 16,
+  "animations": [
+    {
+      "type": "Flower",
+      "count": 28,
+      "frequencyBand": "lows",
+      "lineWidth": 2,
+      "lineColor": "#f97316",
+      "fillColor": "rgba(249, 115, 22, 0.18)"
+    }
+  ]
+}

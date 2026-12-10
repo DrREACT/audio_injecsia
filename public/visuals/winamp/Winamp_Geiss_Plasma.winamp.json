@@ -1,0 +1,17 @@
+{
+  "engine": "winamp",
+  "name": "Winamp — Geiss Plasma Ripple",
+  "mode": "geiss-plasma-ripple",
+  "barCount": 72,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 14,
+  "mirror": true,
+  "primaryColor": "#10b981",
+  "secondaryColor": "#06b6d4",
+  "accentColor": "#f43f5e",
+  "backgroundColor": "#05070e",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.14
+}

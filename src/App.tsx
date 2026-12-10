@@ -44,6 +44,7 @@ import {
   getExportPayload,
   isLikelyBinaryBuffer,
 } from './presets/formatParser';
+import { SUITE_MODES } from './engines/SuiteVisualEngines';
 import { VideoExporter } from './video/VideoExporter';
 import type {
   AppSection,
@@ -58,7 +59,9 @@ import type {
   MicSettings,
   MilkRendererMode,
   MixerState,
+  PresetSourceFormat,
   RepeatMode,
+  SuiteEngineId,
   SynthSettings,
   ThemeMode,
   ToastMessage,
@@ -66,6 +69,19 @@ import type {
   VisualSubPanel,
   VisualizerPreset,
 } from './types/visualizer';
+
+const SUITE_TEMPLATE_META: Record<SuiteEngineId, { format: PresetSourceFormat; originTag: string; label: string }> = {
+  libvisual: { format: 'libvisual-json', originTag: 'Libvisual Suite JSON', label: 'Libvisual' },
+  glava: { format: 'glava-json', originTag: 'GLava Suite JSON', label: 'GLava' },
+  vsxu: { format: 'vsxu-json', originTag: 'VSXu Suite JSON', label: 'VSXu' },
+  magic: { format: 'magic-json', originTag: 'Magic Music Visuals JSON', label: 'Magic' },
+  vsdc: { format: 'vsdc-json', originTag: 'VSDC Audio Spectrum JSON', label: 'VSDC' },
+  renderforest: { format: 'renderforest-json', originTag: 'Renderforest Audio Visual JSON', label: 'Renderforest' },
+  winamp: { format: 'winamp-json', originTag: 'Winamp Classic Vis JSON', label: 'Winamp Vis' },
+  mediamonkey: { format: 'mediamonkey-json', originTag: 'MediaMonkey Vis JSON', label: 'MediaMonkey' },
+  potplayer: { format: 'potplayer-json', originTag: 'PotPlayer Vis JSON', label: 'PotPlayer' },
+  vlc: { format: 'vlc-json', originTag: 'VLC Audio Vis JSON', label: 'VLC Vis' },
+};
 
 const STORAGE_THEME_KEY = 'injecsia_theme_v2';
 const STORAGE_CUSTOM_PRESETS_KEY = 'injecsia_custom_presets_v2';
@@ -425,6 +441,121 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
       ),
     };
   }
+  if (kind === 'webvs') {
+    return {
+      name: `Yeni Webvs AVS (${stamp})`,
+      engine: 'webvs',
+      format: 'webvs-json',
+      originTag: 'Webvs AVS WebGL',
+      code: JSON.stringify(
+        {
+          name: `Yeni Webvs AVS (${stamp})`,
+          clearFrame: false,
+          components: [
+            { type: 'FadeOut', speed: 0.08 },
+            {
+              type: 'SuperScope',
+              code: {
+                init: 'n = 180;',
+                perPoint: 'd = i / n; a = d * 6.28318 * 2 + t * 0.4; r = 0.35 + v * 0.35; x = cos(a) * r; y = sin(a) * r; red = 0.2 + d * 0.8; green = 0.85; blue = 1.0;',
+              },
+              colors: ['#22d3ee', '#10b981', '#a855f7'],
+            },
+          ],
+        },
+        null,
+        2
+      ),
+    };
+  }
+  if (kind === 'wavejs') {
+    return {
+      name: `Yeni Wave.js (${stamp})`,
+      engine: 'wavejs',
+      format: 'wavejs-json',
+      originTag: 'Wave.js (@foobar404/wave)',
+      code: JSON.stringify(
+        {
+          engine: 'wavejs',
+          name: `Yeni Wave.js (${stamp})`,
+          backgroundColor: '#05080f',
+          trailAlpha: 0.28,
+          rotateSpeed: 0.4,
+          glow: 14,
+          animations: [
+            {
+              type: 'Turntable',
+              count: 42,
+              frequencyBand: 'mids',
+              lineWidth: 2.5,
+              lineColor: '#22d3ee',
+              fillColor: '#10b981',
+            },
+          ],
+        },
+        null,
+        2
+      ),
+    };
+  }
+  if (kind === 'react-audio-visualize') {
+    return {
+      name: `Yeni RAV Spektr (${stamp})`,
+      engine: 'react-audio-visualize',
+      format: 'rav-json',
+      originTag: 'react-audio-visualize JSON',
+      code: JSON.stringify(
+        {
+          engine: 'react-audio-visualize',
+          name: `Yeni RAV Spektr (${stamp})`,
+          styleMode: 'live-bars',
+          barWidth: 4,
+          gap: 2,
+          barRadius: 50,
+          barColor: '#38bdf8',
+          barColorSecondary: '#10b981',
+          backgroundColor: '#05080f',
+          smoothing: 0.48,
+          sensitivity: 1.35,
+          glow: 12,
+          mirror: true,
+        },
+        null,
+        2
+      ),
+    };
+  }
+  if (kind !== 'script' && kind !== 'milkdrop' && kind in SUITE_TEMPLATE_META) {
+    const suiteId = kind as SuiteEngineId;
+    const meta = SUITE_TEMPLATE_META[suiteId];
+    return {
+      name: `Yeni ${meta.label} (${stamp})`,
+      engine: suiteId,
+      format: meta.format,
+      originTag: meta.originTag,
+      code: JSON.stringify(
+        {
+          engine: suiteId,
+          name: `Yeni ${meta.label} (${stamp})`,
+          mode: SUITE_MODES[suiteId][0]?.value || 'default',
+          barCount: 64,
+          sensitivity: 1.4,
+          smoothing: 0.65,
+          speed: 1.0,
+          glow: 14,
+          mirror: false,
+          primaryColor: '#22d3ee',
+          secondaryColor: '#10b981',
+          accentColor: '#f59e0b',
+          backgroundColor: '#05080f',
+          lineWidth: 2.5,
+          trailAlpha: 0.9,
+        },
+        null,
+        2
+      ),
+    };
+  }
   return {
     name: `Yeni JS Skript (${stamp})`,
     engine: 'script',
@@ -503,7 +634,8 @@ export default function App() {
     if (candidate && presets.some((p) => p.id === candidate)) {
       return candidate;
     }
-    return presets[0]?.id || '';
+    const startupDefault = presets.find((p) => p.id === 'fs-milkdrop-injecsia_v1_3_7_milk');
+    return startupDefault?.id || presets[0]?.id || '';
   });
   const activePreset = useMemo(
     () => presets.find((p) => p.id === activePresetId) ?? presets[0],

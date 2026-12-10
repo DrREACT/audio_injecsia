@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { isMilkIniText } from '../engines/MilkDropEngine';
+import { SUITE_MODES } from '../engines/SuiteVisualEngines';
 import { CustomSelect } from './ui/CustomSelect';
 import { DjCrossfader } from './ui/DjCrossfader';
 import type {
@@ -22,12 +23,44 @@ import type {
   EngineDiagnostic,
   EngineId,
   MilkRendererMode,
+  RavStyleMode,
+  ReactAudioVisualizeConfig,
   SpatialPresetConfig,
   SpatialSceneMode,
+  SuiteEngineId,
+  SuiteVisualPresetConfig,
   VisualizerPreset,
+  WaveJsAnimationName,
+  WaveJsLayerConfig,
+  WaveJsPresetConfig,
   WaveSurferDisplayMode,
   WaveSurferPresetConfig,
 } from '../types/visualizer';
+
+const SUITE_ENGINE_SET = new Set<string>(Object.keys(SUITE_MODES));
+function isSuiteEngineId(engine: EngineId): engine is SuiteEngineId {
+  return SUITE_ENGINE_SET.has(engine);
+}
+
+const WAVEJS_TYPES: { value: WaveJsAnimationName; label: string }[] = [
+  { value: 'Arcs', label: 'Arcs (Qövslər)' },
+  { value: 'Circles', label: 'Circles (Dairələr)' },
+  { value: 'Cubes', label: 'Cubes (Kublar)' },
+  { value: 'Flower', label: 'Flower (Çiçək)' },
+  { value: 'Glob', label: 'Glob (Kürə)' },
+  { value: 'Lines', label: 'Lines (Xətlər)' },
+  { value: 'Shine', label: 'Shine (Şüalar)' },
+  { value: 'Square', label: 'Square (Kvadrat)' },
+  { value: 'Turntable', label: 'Turntable (Fırlanan Halqa)' },
+  { value: 'Wave', label: 'Wave (Dalğa)' },
+];
+
+function toHexColor(color: string | undefined, fallback: string): string {
+  if (!color) return fallback;
+  const trimmed = color.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed;
+  return fallback;
+}
 
 interface PresetEditorPanelProps {
   preset: VisualizerPreset;
@@ -281,6 +314,97 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
     return preset.parsedAudioMotion ?? null;
   }, [code, preset]);
 
+  const parsedWaveJs = useMemo<WaveJsPresetConfig | null>(() => {
+    if (preset.engine !== 'wavejs') return null;
+    try {
+      const obj = JSON.parse(code) as Partial<WaveJsPresetConfig>;
+      if (obj && typeof obj === 'object') {
+        const layers = Array.isArray(obj.animations) && obj.animations.length > 0
+          ? obj.animations
+          : [{ type: 'Turntable' as WaveJsAnimationName, count: 36, lineWidth: 2, lineColor: '#22d3ee', fillColor: '#10b981', frequencyBand: 'mids' as const }];
+        return {
+          engine: 'wavejs',
+          name: obj.name || preset.name,
+          backgroundColor: obj.backgroundColor || '#05080f',
+          trailAlpha: Number(obj.trailAlpha ?? 0.28),
+          rotateSpeed: Number(obj.rotateSpeed ?? 0.35),
+          glow: Number(obj.glow ?? 14),
+          animations: layers,
+        };
+      }
+    } catch {
+      // typing
+    }
+    return preset.parsedWaveJs ?? null;
+  }, [code, preset]);
+
+  const parsedRav = useMemo<ReactAudioVisualizeConfig | null>(() => {
+    if (preset.engine !== 'react-audio-visualize') return null;
+    try {
+      const obj = JSON.parse(code) as Partial<ReactAudioVisualizeConfig>;
+      if (obj && typeof obj === 'object') {
+        return {
+          engine: 'react-audio-visualize',
+          name: obj.name || preset.name,
+          styleMode: (obj.styleMode as RavStyleMode) || 'live-bars',
+          barWidth: Number(obj.barWidth ?? 4),
+          gap: Number(obj.gap ?? 2),
+          barRadius: Number(obj.barRadius ?? 50),
+          barColor: obj.barColor || '#38bdf8',
+          barColorSecondary: obj.barColorSecondary || '#10b981',
+          backgroundColor: obj.backgroundColor || '#05080f',
+          smoothing: Number(obj.smoothing ?? 0.48),
+          sensitivity: Number(obj.sensitivity ?? 1.35),
+          glow: Number(obj.glow ?? 12),
+          mirror: Boolean(obj.mirror ?? true),
+        };
+      }
+    } catch {
+      // typing
+    }
+    return preset.parsedRav ?? null;
+  }, [code, preset]);
+
+  const parsedSuite = useMemo<SuiteVisualPresetConfig | null>(() => {
+    if (!isSuiteEngineId(preset.engine)) return null;
+    try {
+      const obj = JSON.parse(code) as Partial<SuiteVisualPresetConfig>;
+      if (obj && typeof obj === 'object') {
+        const defaultMode = SUITE_MODES[preset.engine][0]?.value || 'default';
+        return {
+          engine: preset.engine,
+          name: obj.name || preset.name,
+          mode: obj.mode || defaultMode,
+          barCount: Number(obj.barCount ?? 64),
+          sensitivity: Number(obj.sensitivity ?? 1.4),
+          smoothing: Number(obj.smoothing ?? 0.65),
+          speed: Number(obj.speed ?? 1.0),
+          glow: Number(obj.glow ?? 14),
+          mirror: Boolean(obj.mirror ?? false),
+          primaryColor: obj.primaryColor || '#22d3ee',
+          secondaryColor: obj.secondaryColor || '#10b981',
+          accentColor: obj.accentColor || '#f59e0b',
+          backgroundColor: obj.backgroundColor || '#05080f',
+          lineWidth: Number(obj.lineWidth ?? 2.5),
+          trailAlpha: Number(obj.trailAlpha ?? 0.9),
+        };
+      }
+    } catch {
+      // typing
+    }
+    return preset.parsedSuite ?? null;
+  }, [code, preset]);
+
+  const parsedWebvs = useMemo<Record<string, unknown> | null>(() => {
+    if (preset.engine !== 'webvs') return null;
+    try {
+      const obj = JSON.parse(code) as Record<string, unknown>;
+      return obj && typeof obj === 'object' ? obj : null;
+    } catch {
+      return null;
+    }
+  }, [code, preset.engine]);
+
   const updateSpatialField = <K extends keyof SpatialPresetConfig>(
     key: K,
     val: SpatialPresetConfig[K]
@@ -303,6 +427,40 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
   ) => {
     if (!parsedAudioMotion) return;
     onChangeCode(JSON.stringify({ ...parsedAudioMotion, [key]: val }, null, 2));
+  };
+
+  const updateWaveJsField = <K extends keyof WaveJsPresetConfig>(
+    key: K,
+    val: WaveJsPresetConfig[K]
+  ) => {
+    if (!parsedWaveJs) return;
+    onChangeCode(JSON.stringify({ ...parsedWaveJs, [key]: val }, null, 2));
+  };
+
+  const updateWaveJsFirstLayer = <K extends keyof WaveJsLayerConfig>(
+    key: K,
+    val: WaveJsLayerConfig[K]
+  ) => {
+    if (!parsedWaveJs) return;
+    const nextLayers = [...parsedWaveJs.animations];
+    nextLayers[0] = { ...(nextLayers[0] || { type: 'Turntable' }), [key]: val };
+    onChangeCode(JSON.stringify({ ...parsedWaveJs, animations: nextLayers }, null, 2));
+  };
+
+  const updateRavField = <K extends keyof ReactAudioVisualizeConfig>(
+    key: K,
+    val: ReactAudioVisualizeConfig[K]
+  ) => {
+    if (!parsedRav) return;
+    onChangeCode(JSON.stringify({ ...parsedRav, [key]: val }, null, 2));
+  };
+
+  const updateSuiteField = <K extends keyof SuiteVisualPresetConfig>(
+    key: K,
+    val: SuiteVisualPresetConfig[K]
+  ) => {
+    if (!parsedSuite) return;
+    onChangeCode(JSON.stringify({ ...parsedSuite, [key]: val }, null, 2));
   };
 
   const handleSaveAsSubmit = (e: React.FormEvent) => {
@@ -371,16 +529,29 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
           </button>
 
           {showNewMenu && (
-            <div className="absolute left-0 top-full mt-1 w-48 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-1 shadow-2xl z-40 text-xs">
+            <div className="absolute left-0 top-full mt-1 w-56 max-h-72 overflow-y-auto bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-1 shadow-2xl z-40 text-xs">
               {(
                 [
                   { id: 'milk-ini', label: 'Yeni .milk (INI)' },
+                  { id: 'webvs', label: 'Yeni Webvs AVS (.webvs.json)' },
+                  { id: 'wavejs', label: 'Yeni Wave.js (.wavejs.json)' },
+                  { id: 'react-audio-visualize', label: 'Yeni react-audio-visualize' },
                   { id: 'audiomotion', label: 'Yeni AudioMotion (.am.json)' },
                   { id: 'wavesurfer', label: 'Yeni WaveSurfer (.ws.json)' },
                   { id: 'glsl', label: 'Yeni GLSL Shader' },
                   { id: 'classic', label: 'Yeni Klassik Spektr' },
                   { id: 'spatial3d', label: 'Yeni 3D Səhnə' },
                   { id: 'script', label: 'Yeni JS Skript' },
+                  { id: 'libvisual', label: 'Yeni Libvisual (.libvis.json)' },
+                  { id: 'glava', label: 'Yeni GLava (.glava.json)' },
+                  { id: 'vsxu', label: 'Yeni VSXu (.vsxu.json)' },
+                  { id: 'magic', label: 'Yeni Magic Visuals (.magic.json)' },
+                  { id: 'vsdc', label: 'Yeni VSDC Spectrum (.vsdc.json)' },
+                  { id: 'renderforest', label: 'Yeni Renderforest (.rf.json)' },
+                  { id: 'winamp', label: 'Yeni Winamp Vis (.winamp.json)' },
+                  { id: 'mediamonkey', label: 'Yeni MediaMonkey (.mm.json)' },
+                  { id: 'potplayer', label: 'Yeni PotPlayer (.pot.json)' },
+                  { id: 'vlc', label: 'Yeni VLC Vis (.vlc.json)' },
                 ] as const
               ).map((item) => (
                 <button
@@ -847,6 +1018,163 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
               </div>
               <ColorPicker label="Arxa Fon" value={parsedAudioMotion.backgroundColor || '#06090f'} onChange={(v) => updateAudioMotionField('backgroundColor', v)} />
             </>
+          )}
+
+          {preset.engine === 'wavejs' && parsedWaveJs && (
+            <>
+              <div>
+                <label className="block text-[var(--text-muted)] mb-1">Wave.js Animasiya Növü (Lay #1)</label>
+                <CustomSelect
+                  ariaLabel="Wave.js Animasiya Növü"
+                  value={parsedWaveJs.animations[0]?.type || 'Turntable'}
+                  onChange={(val) => updateWaveJsFirstLayer('type', val as WaveJsAnimationName)}
+                  options={WAVEJS_TYPES}
+                />
+              </div>
+              <div>
+                <label className="block text-[var(--text-muted)] mb-1">Tezlik Diapazonu</label>
+                <CustomSelect
+                  ariaLabel="Wave.js Tezlik Diapazonu"
+                  value={parsedWaveJs.animations[0]?.frequencyBand || 'mids'}
+                  onChange={(val) =>
+                    updateWaveJsFirstLayer('frequencyBand', val as 'base' | 'lows' | 'mids' | 'highs')
+                  }
+                  options={[
+                    { value: 'base', label: 'Sub Bass (base)' },
+                    { value: 'lows', label: 'Alçaq Tezliklər (lows)' },
+                    { value: 'mids', label: 'Orta Tezliklər (mids)' },
+                    { value: 'highs', label: 'Zil Tezliklər (highs)' },
+                  ]}
+                />
+              </div>
+              <ParamSlider label="Element Sayı (count)" value={Number(parsedWaveJs.animations[0]?.count ?? 36)} min={8} max={128} step={2} onChange={(v) => updateWaveJsFirstLayer('count', v)} />
+              <ParamSlider label="Xətt Qalınlığı" value={Number(parsedWaveJs.animations[0]?.lineWidth ?? 2.5)} min={1} max={10} step={0.5} onChange={(v) => updateWaveJsFirstLayer('lineWidth', v)} />
+              <ParamSlider label="İz Şəffaflığı (Trail)" value={parsedWaveJs.trailAlpha} min={0.05} max={1.0} step={0.05} onChange={(v) => updateWaveJsField('trailAlpha', v)} />
+              <ParamSlider label="Fırlanma Sürəti" value={parsedWaveJs.rotateSpeed} min={-3} max={3} step={0.05} onChange={(v) => updateWaveJsField('rotateSpeed', v)} />
+              <ParamSlider label="Parıltı (Glow)" value={parsedWaveJs.glow} min={0} max={36} step={1} onChange={(v) => updateWaveJsField('glow', v)} />
+              <div className="grid grid-cols-1 min-[220px]:grid-cols-2 gap-2">
+                <ColorPicker label="Xətt Rəngi" value={toHexColor(parsedWaveJs.animations[0]?.lineColor, '#22d3ee')} onChange={(v) => updateWaveJsFirstLayer('lineColor', v)} />
+                <ColorPicker label="Dolğu Rəngi" value={toHexColor(parsedWaveJs.animations[0]?.fillColor, '#10b981')} onChange={(v) => updateWaveJsFirstLayer('fillColor', v)} />
+                <ColorPicker label="Arxa Fon" value={toHexColor(parsedWaveJs.backgroundColor, '#05080f')} onChange={(v) => updateWaveJsField('backgroundColor', v)} />
+              </div>
+              {parsedWaveJs.animations.length > 1 && (
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Qeyd: Bu presetdə {parsedWaveJs.animations.length} lay var; bütün layları Kod bölməsindən redaktə edə bilərsiniz.
+                </p>
+              )}
+            </>
+          )}
+
+          {preset.engine === 'react-audio-visualize' && parsedRav && (
+            <>
+              <div>
+                <label className="block text-[var(--text-muted)] mb-1">Görünüş Rejimi</label>
+                <CustomSelect
+                  ariaLabel="react-audio-visualize rejimi"
+                  value={parsedRav.styleMode}
+                  onChange={(val) => updateRavField('styleMode', val as RavStyleMode)}
+                  options={[
+                    { value: 'live-bars', label: 'Live Audio Pill Bars' },
+                    { value: 'waveform-envelope', label: 'Waveform Envelope' },
+                    { value: 'dual-bars', label: 'Dual Mirror Bars' },
+                    { value: 'circular-bars', label: 'Circular Ring Bars' },
+                  ]}
+                />
+              </div>
+              <ParamSlider label="Sütun Eni" value={parsedRav.barWidth} min={1} max={16} step={1} onChange={(v) => updateRavField('barWidth', v)} />
+              <ParamSlider label="Sütun Boşluğu" value={parsedRav.gap} min={0} max={12} step={1} onChange={(v) => updateRavField('gap', v)} />
+              <ParamSlider label="Künc Radiusu" value={parsedRav.barRadius} min={0} max={50} step={2} onChange={(v) => updateRavField('barRadius', v)} />
+              <ParamSlider label="Həssaslıq" value={parsedRav.sensitivity} min={0.4} max={3.5} step={0.05} onChange={(v) => updateRavField('sensitivity', v)} />
+              <ParamSlider label="Hamarlama" value={parsedRav.smoothing} min={0} max={0.92} step={0.02} onChange={(v) => updateRavField('smoothing', v)} />
+              <ParamSlider label="Parıltı (Glow)" value={parsedRav.glow} min={0} max={32} step={1} onChange={(v) => updateRavField('glow', v)} />
+              <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 cursor-pointer">
+                <span>Mərkəz Güzgüsü (Mirror)</span>
+                <input
+                  type="checkbox"
+                  checked={parsedRav.mirror}
+                  onChange={(e) => updateRavField('mirror', e.target.checked)}
+                  className="accent-[var(--accent)]"
+                />
+              </label>
+              <div className="grid grid-cols-1 min-[220px]:grid-cols-2 gap-2">
+                <ColorPicker label="Əsas Rəng" value={toHexColor(parsedRav.barColor, '#38bdf8')} onChange={(v) => updateRavField('barColor', v)} />
+                <ColorPicker label="İkinci Rəng" value={toHexColor(parsedRav.barColorSecondary, '#10b981')} onChange={(v) => updateRavField('barColorSecondary', v)} />
+                <ColorPicker label="Arxa Fon" value={toHexColor(parsedRav.backgroundColor, '#05080f')} onChange={(v) => updateRavField('backgroundColor', v)} />
+              </div>
+            </>
+          )}
+
+          {isSuiteEngineId(preset.engine) && parsedSuite && (
+            <>
+              <div>
+                <label className="block text-[var(--text-muted)] mb-1">Vizualizasiya Rejimi</label>
+                <CustomSelect
+                  ariaLabel="Suite vizualizasiya rejimi"
+                  value={parsedSuite.mode}
+                  onChange={(val) => updateSuiteField('mode', val)}
+                  options={SUITE_MODES[preset.engine]}
+                />
+              </div>
+              <ParamSlider label="Zolaq / Element Sayı" value={parsedSuite.barCount} min={12} max={160} step={2} onChange={(v) => updateSuiteField('barCount', v)} />
+              <ParamSlider label="Həssaslıq" value={parsedSuite.sensitivity} min={0.3} max={3.5} step={0.05} onChange={(v) => updateSuiteField('sensitivity', v)} />
+              <ParamSlider label="Hamarlama" value={parsedSuite.smoothing} min={0} max={0.94} step={0.02} onChange={(v) => updateSuiteField('smoothing', v)} />
+              <ParamSlider label="Hərəkət Sürəti" value={parsedSuite.speed} min={-3} max={4} step={0.05} onChange={(v) => updateSuiteField('speed', v)} />
+              <ParamSlider label="Parıltı (Glow)" value={parsedSuite.glow} min={0} max={36} step={1} onChange={(v) => updateSuiteField('glow', v)} />
+              <ParamSlider label="Xətt Qalınlığı" value={parsedSuite.lineWidth} min={1} max={10} step={0.5} onChange={(v) => updateSuiteField('lineWidth', v)} />
+              <ParamSlider label="Kadr Təmizləmə (Trail)" value={parsedSuite.trailAlpha} min={0.05} max={1.0} step={0.05} onChange={(v) => updateSuiteField('trailAlpha', v)} />
+              <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 cursor-pointer">
+                <span>Simmetrik Güzgü (Mirror)</span>
+                <input
+                  type="checkbox"
+                  checked={parsedSuite.mirror}
+                  onChange={(e) => updateSuiteField('mirror', e.target.checked)}
+                  className="accent-[var(--accent)]"
+                />
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <ColorPicker label="Əsas" value={toHexColor(parsedSuite.primaryColor, '#22d3ee')} onChange={(v) => updateSuiteField('primaryColor', v)} />
+                <ColorPicker label="İkinci" value={toHexColor(parsedSuite.secondaryColor, '#10b981')} onChange={(v) => updateSuiteField('secondaryColor', v)} />
+                <ColorPicker label="Vurğu" value={toHexColor(parsedSuite.accentColor, '#f59e0b')} onChange={(v) => updateSuiteField('accentColor', v)} />
+                <ColorPicker label="Arxa Fon" value={toHexColor(parsedSuite.backgroundColor, '#05080f')} onChange={(v) => updateSuiteField('backgroundColor', v)} />
+              </div>
+            </>
+          )}
+
+          {preset.engine === 'webvs' && parsedWebvs && (
+            <div className="space-y-3">
+              <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 cursor-pointer">
+                <span>Hər kadrda fonu təmizlə (clearFrame)</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(parsedWebvs.clearFrame)}
+                  onChange={(e) =>
+                    onChangeCode(
+                      JSON.stringify({ ...parsedWebvs, clearFrame: e.target.checked }, null, 2)
+                    )
+                  }
+                  className="accent-[var(--accent)]"
+                />
+              </label>
+              <div className="bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg p-3 space-y-1.5 text-[11px] text-[var(--text-secondary)]">
+                <div className="font-semibold text-[var(--text-primary)]">
+                  Webvs AVS Komponent Zənciri ({Array.isArray(parsedWebvs.components) ? parsedWebvs.components.length : 0})
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {Array.isArray(parsedWebvs.components) &&
+                    parsedWebvs.components.map((c, idx) => (
+                      <span
+                        key={idx}
+                        className="px-2 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[10px]"
+                      >
+                        {String((c as { type?: string }).type || 'Component')}
+                      </span>
+                    ))}
+                </div>
+                <p className="text-[var(--text-muted)] pt-1">
+                  AVS EEL2 ifadələrini (init / frame / beat / point) və komponent effektlərini Kod bölməsindən redaktə edin.
+                </p>
+              </div>
+            </div>
           )}
 
           {(preset.engine === 'glsl' || preset.engine === 'script') && (

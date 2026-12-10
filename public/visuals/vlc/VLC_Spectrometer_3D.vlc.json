@@ -1,0 +1,17 @@
+{
+  "engine": "vlc",
+  "name": "VLC — 3D Spectrometer Bars",
+  "mode": "spectrometer-3d",
+  "barCount": 48,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 14,
+  "mirror": true,
+  "primaryColor": "#22d3ee",
+  "secondaryColor": "#10b981",
+  "accentColor": "#f97316",
+  "backgroundColor": "#050810",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.35
+}

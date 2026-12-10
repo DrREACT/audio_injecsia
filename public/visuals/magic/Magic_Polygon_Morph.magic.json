@@ -1,0 +1,17 @@
+{
+  "engine": "magic",
+  "name": "Magic Visuals — Polygon Morph",
+  "mode": "polygon-morph",
+  "barCount": 64,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 14,
+  "mirror": true,
+  "primaryColor": "#22d3ee",
+  "secondaryColor": "#a855f7",
+  "accentColor": "#f97316",
+  "backgroundColor": "#05070e",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.18
+}

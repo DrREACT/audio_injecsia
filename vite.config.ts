@@ -16,7 +16,20 @@ type VisualEngineFolder =
   | 'spatial3d'
   | 'script'
   | 'wavesurfer'
-  | 'audiomotion';
+  | 'audiomotion'
+  | 'webvs'
+  | 'react-audio-visualize'
+  | 'wavejs'
+  | 'libvisual'
+  | 'glava'
+  | 'vsxu'
+  | 'magic'
+  | 'vsdc'
+  | 'renderforest'
+  | 'winamp'
+  | 'mediamonkey'
+  | 'potplayer'
+  | 'vlc';
 
 type VisualPresetFormat =
   | 'milk'
@@ -26,7 +39,20 @@ type VisualPresetFormat =
   | 'spatial3d-json'
   | 'js-script'
   | 'wavesurfer-json'
-  | 'audiomotion-json';
+  | 'audiomotion-json'
+  | 'webvs-json'
+  | 'rav-json'
+  | 'wavejs-json'
+  | 'libvisual-json'
+  | 'glava-json'
+  | 'vsxu-json'
+  | 'magic-json'
+  | 'vsdc-json'
+  | 'renderforest-json'
+  | 'winamp-json'
+  | 'mediamonkey-json'
+  | 'potplayer-json'
+  | 'vlc-json';
 
 interface ScannedVisualEntry {
   id: string;
@@ -42,18 +68,37 @@ interface ScannedVisualEntry {
 
 const VISUAL_ENGINE_FOLDERS: VisualEngineFolder[] = [
   'milkdrop',
+  'webvs',
+  'wavejs',
+  'react-audio-visualize',
+  'audiomotion',
+  'wavesurfer',
   'glsl',
   'classic',
   'spatial3d',
   'script',
-  'wavesurfer',
-  'audiomotion',
+  'libvisual',
+  'glava',
+  'vsxu',
+  'magic',
+  'vsdc',
+  'renderforest',
+  'winamp',
+  'mediamonkey',
+  'potplayer',
+  'vlc',
 ];
 
 const CURATED_VISUAL_META: Record<
   string,
   {name?: string; originTag?: string; description?: string}
 > = {
+  'milkdrop/INJECSIA_v1_3_7.milk': {
+    name: 'INJECSIA v1.3.7',
+    originTag: '.milk INI / HLSL (Default Startup)',
+    description:
+      'Audio INJECSIA ilkin açılış vizualizasiya preseti (v1.3.7, PSVERSION=2).',
+  },
   'milkdrop/Glacial_Spectrum.milk': {
     name: 'Poweramp / MilkDrop2 HLSL — Glacial Spectrum (PS3)',
     originTag: 'Poweramp / MilkDrop2 HLSL (ProjectM WASM)',
@@ -69,11 +114,70 @@ const CURATED_VISUAL_META: Record<
 
 function cleanVisualTitle(rawFileName: string): string {
   return rawFileName
-    .replace(/\.(milk\.json|vis\.json|3d\.json|ws\.json|am\.json|viz\.js|milk|glsl|frag|fs|shader|json|js|vis|ini)$/i, '')
+    .replace(
+      /\.(milk\.json|vis\.json|3d\.json|ws\.json|am\.json|webvs\.json|rav\.json|wavejs\.json|libvis\.json|glava\.json|vsxu\.json|magic\.json|vsdc\.json|rf\.json|winamp\.json|mm\.json|pot\.json|vlc\.json|viz\.js|milk|glsl|frag|fs|shader|json|js|vis|ini)$/i,
+      ''
+    )
     .replace(/[_]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+const SUITE_META: Record<
+  string,
+  {format: VisualPresetFormat; originTag: string; description: string}
+> = {
+  libvisual: {
+    format: 'libvisual-json',
+    originTag: 'Libvisual Engine',
+    description: 'Libvisual (Infinite, Jakdaw, lv_analyzer, Oinksie, BumpScope, Corona) brauzer mühərriki.',
+  },
+  glava: {
+    format: 'glava-json',
+    originTag: 'GLava Audio Visualizer',
+    description: 'GLava desktop spektr modulları (bars, radial, circle, graph, wave).',
+  },
+  vsxu: {
+    format: 'vsxu-json',
+    originTag: 'VSXu Artiste Engine',
+    description: 'VSXu modulyar hissəcik, orbital şəbəkə və 3D audio-reaktiv səhnələr.',
+  },
+  magic: {
+    format: 'magic-json',
+    originTag: 'Magic Music Visuals',
+    description: 'Magic Music Visuals çoxqatlı audio-reaktiv səhnə və kaleydoskop.',
+  },
+  vsdc: {
+    format: 'vsdc-json',
+    originTag: 'VSDC Audio Spectrum',
+    description: 'VSDC Studio audio spektr, dairəvi ekvalazer və abstrakt dalğa preseti.',
+  },
+  renderforest: {
+    format: 'renderforest-json',
+    originTag: 'Renderforest Visualizer',
+    description: 'Renderforest stilində musiqi vizualizasiya şablonları.',
+  },
+  winamp: {
+    format: 'winamp-json',
+    originTag: 'Winamp Classic Vis',
+    description: 'Winamp klassik Fire Spectrum, TinyFull, Whacko, Plucked və Geiss üslubu.',
+  },
+  mediamonkey: {
+    format: 'mediamonkey-json',
+    originTag: 'MediaMonkey Vis',
+    description: 'MediaMonkey stilində Tripex, Ribbon, Spectrum və Stereo VU preseti.',
+  },
+  potplayer: {
+    format: 'potplayer-json',
+    originTag: 'PotPlayer Vis',
+    description: 'PotPlayer Alchemy, Bars & Waves, Ambience və Battery EQ vizualizasiyası.',
+  },
+  vlc: {
+    format: 'vlc-json',
+    originTag: 'VLC Media Player Vis',
+    description: 'VLC Goom, 3D Spectrometer, Scope və Analog VU Meter vizualizasiyası.',
+  },
+};
 
 function classifyVisualEntry(
   engine: VisualEngineFolder,
@@ -93,6 +197,36 @@ function classifyVisualEntry(
         format: 'butterchurn-json',
         originTag: 'MilkDrop / Butterchurn',
         description: 'Butterchurn WebGL2 mühərriki ilə işləyən MilkDrop JSON preseti.',
+      };
+    }
+    return null;
+  }
+  if (engine === 'webvs') {
+    if (/\.(webvs\.json|json)$/.test(lower)) {
+      return {
+        format: 'webvs-json',
+        originTag: 'Webvs (Winamp AVS WebGL)',
+        description: 'Real Webvs v3.0.0 WebGL AVS (SuperScope / DynamicMovement / Texer) preseti.',
+      };
+    }
+    return null;
+  }
+  if (engine === 'wavejs') {
+    if (/\.(wavejs\.json|json)$/.test(lower)) {
+      return {
+        format: 'wavejs-json',
+        originTag: 'Wave.js (@foobar404/wave)',
+        description: 'Real Wave.js v2 animasiya mühərriki (Arcs, Flower, Turntable, Glob, Cubes, Shine).',
+      };
+    }
+    return null;
+  }
+  if (engine === 'react-audio-visualize') {
+    if (/\.(rav\.json|json)$/.test(lower)) {
+      return {
+        format: 'rav-json',
+        originTag: 'react-audio-visualize',
+        description: 'react-audio-visualize yuvarlaq canlı audio bar/envelope vizualizatoru.',
       };
     }
     return null;
@@ -157,6 +291,10 @@ function classifyVisualEntry(
     }
     return null;
   }
+  const suiteMeta = SUITE_META[engine];
+  if (suiteMeta && lower.endsWith('.json')) {
+    return suiteMeta;
+  }
   return null;
 }
 
@@ -195,7 +333,13 @@ function scanPublicVisualsDir(rootDir: string): ScannedVisualEntry[] {
         const key = `${engine}/${rel}`;
         const curated = CURATED_VISUAL_META[key] || {};
         let friendlyName = curated.name || cleanVisualTitle(item.name) || item.name;
-        if (meta.format === 'classic-json' || meta.format === 'spatial3d-json' || meta.format === 'wavesurfer-json' || meta.format === 'audiomotion-json') {
+        if (
+          meta.format !== 'milk' &&
+          meta.format !== 'butterchurn-json' &&
+          meta.format !== 'glsl' &&
+          meta.format !== 'js-script' &&
+          item.name.toLowerCase().endsWith('.json')
+        ) {
           try {
             const raw = fs.readFileSync(full, 'utf-8');
             const parsed = JSON.parse(raw) as {name?: unknown};
@@ -222,17 +366,31 @@ function scanPublicVisualsDir(rootDir: string): ScannedVisualEntry[] {
     walk(engDir, '');
   }
 
-  // Prioritize HLSL/INI .milk, then non-butterchurn curated engines, then Butterchurn presets alphabetically
+  // INJECSIA v1.3.7 is ALWAYS rank -1 (startup default), then HLSL/INI .milk, then curated Web/Suite engines, then Butterchurn library
   const rank = (e: ScannedVisualEntry): number => {
+    if (e.engine === 'milkdrop' && e.fileName === 'INJECSIA_v1_3_7.milk') return -1;
     if (e.format === 'milk' && e.fileName.includes('Glacial')) return 0;
     if (e.format === 'milk') return 1;
-    if (e.engine === 'audiomotion') return 2;
-    if (e.engine === 'wavesurfer') return 3;
-    if (e.engine === 'classic') return 4;
-    if (e.engine === 'glsl') return 5;
-    if (e.engine === 'spatial3d') return 6;
-    if (e.engine === 'script') return 7;
-    return 8;
+    if (e.engine === 'webvs') return 2;
+    if (e.engine === 'wavejs') return 3;
+    if (e.engine === 'react-audio-visualize') return 4;
+    if (e.engine === 'audiomotion') return 5;
+    if (e.engine === 'wavesurfer') return 6;
+    if (e.engine === 'classic') return 7;
+    if (e.engine === 'glsl') return 8;
+    if (e.engine === 'spatial3d') return 9;
+    if (e.engine === 'script') return 10;
+    if (e.engine === 'libvisual') return 11;
+    if (e.engine === 'glava') return 12;
+    if (e.engine === 'vsxu') return 13;
+    if (e.engine === 'magic') return 14;
+    if (e.engine === 'vsdc') return 15;
+    if (e.engine === 'renderforest') return 16;
+    if (e.engine === 'winamp') return 17;
+    if (e.engine === 'mediamonkey') return 18;
+    if (e.engine === 'potplayer') return 19;
+    if (e.engine === 'vlc') return 20;
+    return 21;
   };
   entries.sort((a, b) => {
     const rDiff = rank(a) - rank(b);
@@ -455,11 +613,43 @@ function attachProjectmWasmMiddleware(
   });
 }
 
+function attachWebvsVendorMiddleware(
+  middlewares: {use: (route: string, fn: (req: any, res: any, next: () => void) => void) => void},
+  webvsDistDir: string,
+  webvsResourcesDir: string
+): void {
+  middlewares.use('/vendor/webvs', (req, res, next) => {
+    const cleanUrl = (req.url || '').split('?')[0];
+    if (cleanUrl === '/webvs.min.js' || cleanUrl === '/webvs.js') {
+      const target = path.join(webvsDistDir, cleanUrl.slice(1));
+      if (fs.existsSync(target)) {
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        fs.createReadStream(target).pipe(res);
+        return;
+      }
+    }
+    if (cleanUrl.startsWith('/resources/')) {
+      const safeFile = path.basename(cleanUrl.slice('/resources/'.length));
+      const target = path.join(webvsResourcesDir, safeFile);
+      if (safeFile && fs.existsSync(target) && fs.statSync(target).isFile()) {
+        res.setHeader('Content-Type', 'image/bmp');
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        fs.createReadStream(target).pipe(res);
+        return;
+      }
+    }
+    next();
+  });
+}
+
 export default defineConfig(() => {
   const projectmDistDir = path.resolve(
     __dirname,
     'node_modules/@koel-project/projectm-wasm/dist'
   );
+  const webvsDistDir = path.resolve(__dirname, 'node_modules/webvs/dist');
+  const webvsResourcesDir = path.resolve(__dirname, 'node_modules/webvs/resources');
 
   return {
     plugins: [
@@ -502,6 +692,33 @@ export default defineConfig(() => {
               if (fs.existsSync(srcFile)) {
                 fs.copyFileSync(srcFile, path.join(targetDir, file));
               }
+            }
+          }
+        },
+      },
+      {
+        name: 'webvs-vendor-assets',
+        configureServer(server) {
+          attachWebvsVendorMiddleware(server.middlewares, webvsDistDir, webvsResourcesDir);
+        },
+        configurePreviewServer(server) {
+          attachWebvsVendorMiddleware(server.middlewares, webvsDistDir, webvsResourcesDir);
+        },
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const distDir = path.resolve(__dirname, 'dist');
+          const targetDir = path.join(distDir, 'vendor/webvs');
+          const targetResDir = path.join(targetDir, 'resources');
+          if (fs.existsSync(distDir) && fs.existsSync(webvsDistDir)) {
+            fs.mkdirSync(targetResDir, {recursive: true});
+            for (const file of ['webvs.min.js', 'webvs.js']) {
+              const srcFile = path.join(webvsDistDir, file);
+              if (fs.existsSync(srcFile)) {
+                fs.copyFileSync(srcFile, path.join(targetDir, file));
+              }
+            }
+            if (fs.existsSync(webvsResourcesDir)) {
+              fs.cpSync(webvsResourcesDir, targetResDir, {recursive: true, force: true});
             }
           }
         },

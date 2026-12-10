@@ -1,0 +1,15 @@
+{
+  "engine": "react-audio-visualize",
+  "name": "React Audio Visualize — Pill Studio",
+  "styleMode": "live-bars",
+  "barWidth": 6,
+  "gap": 3,
+  "barRadius": 50,
+  "barColor": "#a0c6ff",
+  "barColorSecondary": "#c084fc",
+  "backgroundColor": "#070a12",
+  "smoothing": 0.55,
+  "sensitivity": 1.4,
+  "glow": 16,
+  "mirror": true
+}

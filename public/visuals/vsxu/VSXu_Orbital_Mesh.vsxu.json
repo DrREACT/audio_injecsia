@@ -1,0 +1,17 @@
+{
+  "engine": "vsxu",
+  "name": "VSXu — Orbital Node Mesh",
+  "mode": "orbital-mesh",
+  "barCount": 72,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 14,
+  "mirror": true,
+  "primaryColor": "#10b981",
+  "secondaryColor": "#38bdf8",
+  "accentColor": "#facc15",
+  "backgroundColor": "#050810",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.18
+}

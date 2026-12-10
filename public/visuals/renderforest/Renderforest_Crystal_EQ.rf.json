@@ -1,0 +1,17 @@
+{
+  "engine": "renderforest",
+  "name": "Renderforest — Crystal Equalizer",
+  "mode": "crystal-equalizer",
+  "barCount": 64,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 14,
+  "mirror": true,
+  "primaryColor": "#818cf8",
+  "secondaryColor": "#22d3ee",
+  "accentColor": "#f472b6",
+  "backgroundColor": "#050710",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.22
+}

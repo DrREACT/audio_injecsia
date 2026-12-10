@@ -1,0 +1,30 @@
+{
+  "engine": "wavejs",
+  "name": "Wave.js — Dual Wave + Shine Combo",
+  "backgroundColor": "#04070e",
+  "trailAlpha": 0.28,
+  "rotateSpeed": 0.3,
+  "glow": 14,
+  "animations": [
+    {
+      "type": "Wave",
+      "count": 64,
+      "frequencyBand": "lows",
+      "lineWidth": 2,
+      "lineColor": "#06b6d4",
+      "fillColor": "rgba(6, 182, 212, 0.22)",
+      "center": true,
+      "mirroredY": true,
+      "rounded": true
+    },
+    {
+      "type": "Shine",
+      "count": 44,
+      "frequencyBand": "highs",
+      "lineWidth": 2,
+      "lineColor": "#f97316",
+      "fillColor": "#f97316",
+      "rounded": true
+    }
+  ]
+}

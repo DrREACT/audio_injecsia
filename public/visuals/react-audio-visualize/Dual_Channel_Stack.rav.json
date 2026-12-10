@@ -1,0 +1,15 @@
+{
+  "engine": "react-audio-visualize",
+  "name": "React Audio Visualize — Dual Stack",
+  "styleMode": "dual-bars",
+  "barWidth": 5,
+  "gap": 2,
+  "barRadius": 12,
+  "barColor": "#10b981",
+  "barColorSecondary": "#06b6d4",
+  "backgroundColor": "#060a10",
+  "smoothing": 0.5,
+  "sensitivity": 1.45,
+  "glow": 14,
+  "mirror": true
+}

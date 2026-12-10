@@ -1,0 +1,17 @@
+{
+  "engine": "magic",
+  "name": "Magic Visuals — Luma Harmonic Waves",
+  "mode": "luma-waves",
+  "barCount": 96,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 14,
+  "mirror": true,
+  "primaryColor": "#06b6d4",
+  "secondaryColor": "#10b981",
+  "accentColor": "#a855f7",
+  "backgroundColor": "#050810",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.2
+}

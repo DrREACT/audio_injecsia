@@ -1,0 +1,18 @@
+{
+  "engine": "wavejs",
+  "name": "Wave.js — Concentric Circles",
+  "backgroundColor": "#050810",
+  "trailAlpha": 0.28,
+  "rotateSpeed": 0,
+  "glow": 12,
+  "animations": [
+    {
+      "type": "Circles",
+      "count": 34,
+      "frequencyBand": "lows",
+      "lineWidth": 2,
+      "lineColor": "#a855f7",
+      "fillColor": "rgba(0,0,0,0)"
+    }
+  ]
+}

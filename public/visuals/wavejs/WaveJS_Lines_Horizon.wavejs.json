@@ -1,0 +1,21 @@
+{
+  "engine": "wavejs",
+  "name": "Wave.js — Center Horizon Lines",
+  "backgroundColor": "#04070c",
+  "trailAlpha": 0.32,
+  "rotateSpeed": 0,
+  "glow": 12,
+  "animations": [
+    {
+      "type": "Lines",
+      "count": 64,
+      "frequencyBand": "mids",
+      "lineWidth": 3,
+      "lineColor": "#34d399",
+      "fillColor": "#34d399",
+      "center": true,
+      "mirroredY": true,
+      "rounded": true
+    }
+  ]
+}

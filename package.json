@@ -11,6 +11,7 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@foobar404/wave": "^2.0.5",
     "@google/genai": "^2.4.0",
     "@koel-project/projectm-wasm": "^1.0.0",
     "@tailwindcss/vite": "^4.3.3",
@@ -24,9 +25,11 @@
     "milkdrop-preset-converter": "^0.1.2",
     "motion": "^12.23.24",
     "react": "^19.0.1",
+    "react-audio-visualize": "^1.2.0",
     "react-dom": "^19.0.1",
     "vite": "^8.3.0",
-    "wavesurfer.js": "^8.1.2"
+    "wavesurfer.js": "^8.1.2",
+    "webvs": "^3.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

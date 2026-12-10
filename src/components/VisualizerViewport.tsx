@@ -7,13 +7,24 @@ import { GlslShaderEngine } from '../engines/GlslShaderEngine';
 import { MilkDropEngine, resolveMilkBackend } from '../engines/MilkDropEngine';
 import { ScriptedCanvasEngine } from '../engines/ScriptedCanvasEngine';
 import { Spatial3DEngine } from '../engines/Spatial3DEngine';
+import { SUITE_MODES, SuiteVisualEngines } from '../engines/SuiteVisualEngines';
+import { WaveJsEngine } from '../engines/WaveJsEngine';
 import { WaveSurferEngine } from '../engines/WaveSurferEngine';
+import { WebvsEngine } from '../engines/WebvsEngine';
+import { ReactAudioVisualizeEngine } from '../engines/ReactAudioVisualizeEngine';
 import type {
   AudioTelemetry,
   EngineDiagnostic,
+  EngineId,
   MilkRendererMode,
+  SuiteEngineId,
   VisualizerPreset,
 } from '../types/visualizer';
+
+const SUITE_ENGINE_SET = new Set<string>(Object.keys(SUITE_MODES));
+function isSuiteEngineId(engine: EngineId): engine is SuiteEngineId {
+  return SUITE_ENGINE_SET.has(engine);
+}
 
 const STORAGE_HUD_KEY = 'injecsia_viz_hud_v2';
 
@@ -65,6 +76,10 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
   const scriptRef = useRef<ScriptedCanvasEngine | null>(null);
   const wavesurferRef = useRef<WaveSurferEngine | null>(null);
   const audiomotionRef = useRef<AudioMotionEngine | null>(null);
+  const webvsRef = useRef<WebvsEngine | null>(null);
+  const wavejsRef = useRef<WaveJsEngine | null>(null);
+  const ravRef = useRef<ReactAudioVisualizeEngine | null>(null);
+  const suiteRef = useRef<SuiteVisualEngines | null>(null);
   const playbackSyncRef = useRef({ url: trackUrl || '', time: trackTime || 0, duration: trackDuration || 0 });
   playbackSyncRef.current = { url: trackUrl || '', time: trackTime || 0, duration: trackDuration || 0 };
 
@@ -107,7 +122,9 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
       ? 'milkdrop'
       : activePreset.engine === 'glsl'
         ? 'glsl'
-        : 'canvas2d';
+        : activePreset.engine === 'webvs'
+          ? 'webvs'
+          : 'canvas2d';
 
   const activeMilkBackend =
     activePreset.engine === 'milkdrop'
@@ -148,6 +165,14 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
     wavesurferRef.current = null;
     audiomotionRef.current?.dispose();
     audiomotionRef.current = null;
+    webvsRef.current?.dispose();
+    webvsRef.current = null;
+    wavejsRef.current?.dispose();
+    wavejsRef.current = null;
+    ravRef.current?.dispose();
+    ravRef.current = null;
+    suiteRef.current?.dispose();
+    suiteRef.current = null;
 
     let unsubscribeBus: (() => void) | null = null;
     const preset = latestPresetRef.current;
@@ -248,6 +273,39 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
         unsubscribeBus = audioEngine.onBusReady((busNode) => {
           engine.connectAudio(busNode);
         });
+      } else if (preset.engine === 'webvs') {
+        const engine = new WebvsEngine(canvas);
+        engine.resize(width, height);
+        webvsRef.current = engine;
+      } else if (preset.engine === 'wavejs') {
+        const engine = new WaveJsEngine(canvas, preset.parsedWaveJs);
+        engine.resize(width, height);
+        wavejsRef.current = engine;
+      } else if (preset.engine === 'react-audio-visualize') {
+        const engine = new ReactAudioVisualizeEngine(canvas, preset.parsedRav);
+        engine.resize(width, height);
+        ravRef.current = engine;
+      } else if (isSuiteEngineId(preset.engine)) {
+        const fallbackSuite = preset.parsedSuite ?? {
+          engine: preset.engine,
+          name: preset.name,
+          mode: SUITE_MODES[preset.engine][0]?.value || 'default',
+          barCount: 64,
+          sensitivity: 1.4,
+          smoothing: 0.65,
+          speed: 1,
+          glow: 14,
+          mirror: false,
+          primaryColor: '#22d3ee',
+          secondaryColor: '#10b981',
+          accentColor: '#f59e0b',
+          backgroundColor: '#05080f',
+          lineWidth: 2.5,
+          trailAlpha: 0.9,
+        };
+        const engine = new SuiteVisualEngines(canvas, fallbackSuite);
+        engine.resize(width, height);
+        suiteRef.current = engine;
       }
     } catch (err) {
       onDiagnostic({
@@ -268,6 +326,10 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
         scriptRef.current?.resize(w, h);
         wavesurferRef.current?.resize(w, h);
         audiomotionRef.current?.resize(w, h);
+        webvsRef.current?.resize(w, h);
+        wavejsRef.current?.resize(w, h);
+        ravRef.current?.resize(w, h);
+        suiteRef.current?.resize(w, h);
       }
     });
     resizeObserver.observe(stage);
@@ -292,6 +354,14 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
       wavesurferRef.current = null;
       audiomotionRef.current?.dispose();
       audiomotionRef.current = null;
+      webvsRef.current?.dispose();
+      webvsRef.current = null;
+      wavejsRef.current?.dispose();
+      wavejsRef.current = null;
+      ravRef.current?.dispose();
+      ravRef.current = null;
+      suiteRef.current?.dispose();
+      suiteRef.current = null;
     };
   }, [
     canvasKey,
@@ -336,6 +406,19 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
       onDiagnostic(wavesurferRef.current.loadConfig(code));
     } else if (preset.engine === 'audiomotion' && audiomotionRef.current) {
       onDiagnostic(audiomotionRef.current.loadConfig(code));
+    } else if (preset.engine === 'webvs' && webvsRef.current) {
+      onDiagnostic({ ok: true, message: 'Webvs AVS mühərriki hazırlanır...' });
+      void webvsRef.current.loadConfigAsync(code).then((diag) => {
+        if (!cancelled) {
+          onDiagnostic(diag);
+        }
+      });
+    } else if (preset.engine === 'wavejs' && wavejsRef.current) {
+      onDiagnostic(wavejsRef.current.loadConfig(code));
+    } else if (preset.engine === 'react-audio-visualize' && ravRef.current) {
+      onDiagnostic(ravRef.current.loadConfig(code));
+    } else if (isSuiteEngineId(preset.engine) && suiteRef.current) {
+      onDiagnostic(suiteRef.current.loadConfig(code));
     }
 
     return () => {
@@ -381,6 +464,14 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
         wavesurferRef.current.render(frame);
       } else if (audiomotionRef.current) {
         audiomotionRef.current.render();
+      } else if (webvsRef.current) {
+        webvsRef.current.render(frame);
+      } else if (wavejsRef.current) {
+        wavejsRef.current.render(frame);
+      } else if (ravRef.current) {
+        ravRef.current.render(frame);
+      } else if (suiteRef.current) {
+        suiteRef.current.render(frame);
       }
 
       frameCounter += 1;

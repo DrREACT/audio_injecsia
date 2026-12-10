@@ -39,7 +39,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({ open, onClose }) => {
               Audio INJECSIA — Bələdçi və İmkanlar
             </h2>
             <p className="text-xs text-[var(--text-muted)] mt-1">
-              7 render mühərriki · 16/32/64-band kalibrasiyalı EQ (77 preset) · Pro DJ DSP Mikşer · Video İxrac Studiyası
+              20 vizualizasiya mühərriki · 16/32/64-band kalibrasiyalı EQ (77 preset) · Pro DJ DSP Mikşer · Video İxrac Studiyası
             </p>
           </div>
           <button
@@ -59,13 +59,13 @@ export const InfoModal: React.FC<InfoModalProps> = ({ open, onClose }) => {
             </h3>
             <ul className="space-y-1.5 text-xs">
               <li>
-                <strong className="text-[var(--accent)]">Vahid Alt Panel & Alt-Dok:</strong> Üst menyu yığışdırılaraq bütün əsas nəzarət elementləri (Audio INJECSIA, audio/vizual, Tema, İnfo, panel düymələri, pleyer) ekranın altına sabitləndi. Hemen üstündə oxunan trekin kliklənən adı və interaktiv zaman slayderi yerləşir.
+                <strong className="text-[var(--accent)]">Vahid Alt Panel & Alt-Dok:</strong> Üst menyu yığışdırılaraq bütün əsas nəzarət elementləri (Audio INJECSIA, audio/vizual, Tema, İnfo, panel düymələri, pleyer) ekranın altına sabitləndi. Həmən üstündə oxunan trekin kliklənən adı və interaktiv zaman slayderi yerləşir.
               </li>
               <li>
                 <strong className="text-[var(--accent)]">audio (Cyan):</strong> 16/32/64-band kalibrasiyalı Ekvalazer (5Hz–20kHz, 77 preset), Pioneer/Xone DJ kontroler stili Pro Mikşer (Shift = 0.1x incə tənzimləmə), avtomatik BPM/Tonallıq/Gain təhlilli Kitabxana və Sintezator/Mikrofon daxildir.
               </li>
               <li>
-                <strong className="text-[var(--accent)]">vizual (Emerald):</strong> Redaktor, 7 mühərrikli Vizualizasiya siyahısı (avtomatik qovluq aşkarlama) və Video Çək panelləri açılır. Kanvasın sağ aşağı küncündə REC, Ekran şəkli, HUD gizlətmə və Tam Ekran düymələri yerləşir.
+                <strong className="text-[var(--accent)]">vizual (Emerald):</strong> Redaktor, 20 mühərrikli Vizualizasiya siyahısı (avtomatik qovluq aşkarlama, başlanğıcda default olaraq <strong>INJECSIA v1.3.7</strong>) və Video Çək panelləri açılır. Kanvasın sağ aşağı küncündə REC, Ekran şəkli, HUD gizlətmə və Tam Ekran düymələri yerləşir.
               </li>
               <li>
                 <strong className="text-[#f97316]">REC Aktiv (Narıncı):</strong> Video yazılması aktiv olduqda bütün proqram vurğu rəngi avtomatik narıncıya keçir.
@@ -75,20 +75,23 @@ export const InfoModal: React.FC<InfoModalProps> = ({ open, onClose }) => {
 
           <section>
             <h3 className="font-bold text-[var(--text-primary)] mb-2">
-              2. Dəstəklənən 7 Vizualizasiya Mühərriki
+              2. Dəstəklənən 20 Vizualizasiya Mühərriki
             </h3>
             <ul className="space-y-1.5 text-xs">
               <li>
-                <strong className="text-[var(--accent)]">MilkDrop (ProjectM WASM + Butterchurn):</strong> Winamp, ProjectM və Poweramp-da istifadə olunan <code className="text-[var(--text-primary)] font-semibold">.milk</code> INI / HLSL şaderlərini ProjectM v4.1.8 WASM (WebGL2) ilə, <code className="text-[var(--text-primary)] font-semibold">.milk.json</code> presetlərini Butterchurn ilə işlədir.
+                <strong className="text-[var(--accent)]">MilkDrop (ProjectM WASM + Butterchurn WebGL2):</strong> Winamp, ProjectM və Poweramp-da istifadə olunan <code className="text-[var(--text-primary)] font-semibold">.milk</code> INI / HLSL şaderlərini ProjectM v4.1.8 WASM ilə, 450+ <code className="text-[var(--text-primary)] font-semibold">.milk.json</code> presetlərini Butterchurn WebGL2 ilə işlədir.
               </li>
               <li>
-                <strong className="text-[var(--accent)]">AudioMotion-Analyzer & WaveSurfer.js:</strong> Real-vaxt oktava LED spektr analizatoru (<code className="text-[var(--text-primary)] font-semibold">.am.json</code>) və audio dalğa forması mühərriki (<code className="text-[var(--text-primary)] font-semibold">.ws.json</code>).
+                <strong className="text-[var(--accent)]">Webvs (Winamp AVS WebGL1) & Wave.js (@foobar404/wave):</strong> Orijinal Webvs v3.0.0 WebGL1 AVS mühərriki (<code className="text-[var(--text-primary)] font-semibold">.webvs.json</code>) və 10 animasiya növünə malik rəsmi Wave.js (<code className="text-[var(--text-primary)] font-semibold">.wavejs.json</code>) mühərriki.
               </li>
               <li>
-                <strong className="text-[var(--accent)]">GLSL Fragment Shader:</strong> <code className="text-[var(--text-primary)] font-semibold">.glsl</code>, <code className="text-[var(--text-primary)] font-semibold">.frag</code>, <code className="text-[var(--text-primary)] font-semibold">.fs</code> shaderlərini canlı audio tekstura və uniformlarla işlədir.
+                <strong className="text-[var(--accent)]">AudioMotion-Analyzer, WaveSurfer.js & react-audio-visualize:</strong> Real-vaxt oktava LED spektr analizatoru (<code className="text-[var(--text-primary)] font-semibold">.am.json</code>), dalğa forması mühərriki (<code className="text-[var(--text-primary)] font-semibold">.ws.json</code>) və <code className="text-[var(--text-primary)] font-semibold">.rav.json</code> kanvas portu.
               </li>
               <li>
-                <strong className="text-[var(--accent)]">Klassik Pleyer, 3D Spatial & JS Skript:</strong> Winamp, AIMP VU, jetAudio, Poweramp radial, X-Y ossiloskop, 3D səhnələr və canlı <code className="text-[var(--text-primary)] font-semibold">.js</code> kanvas skriptləri.
+                <strong className="text-[var(--accent)]">GLSL Shader, 3D Spatial & JS Skript:</strong> WebGL2 fragment shaderləri (<code className="text-[var(--text-primary)] font-semibold">.glsl/.frag/.fs</code>), 3D səhnələr (<code className="text-[var(--text-primary)] font-semibold">.3d.json</code>) və canlı <code className="text-[var(--text-primary)] font-semibold">.js</code> kanvas skriptləri.
+              </li>
+              <li>
+                <strong className="text-[var(--accent)]">Klassik Pleyer və Desktop/Video Suite Mühərrikləri:</strong> Libvisual, GLava, VSXu, Magic Music Visuals, VSDC, Renderforest, Winamp Classic, MediaMonkey, PotPlayer, VLC və Klassik Pleyer üslublarının JSON konfiqurasiyalı brauzer Kanvas mühərrikləri.
               </li>
             </ul>
           </section>

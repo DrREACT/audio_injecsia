@@ -1,0 +1,17 @@
+{
+  "engine": "glava",
+  "name": "GLava — Circle Mod",
+  "mode": "circle",
+  "barCount": 96,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 18,
+  "mirror": true,
+  "primaryColor": "#10b981",
+  "secondaryColor": "#06b6d4",
+  "accentColor": "#f97316",
+  "backgroundColor": "#060912",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.22
+}

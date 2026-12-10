@@ -1,0 +1,17 @@
+{
+  "engine": "vsdc",
+  "name": "VSDC — Abstract Ribbon Waves",
+  "mode": "abstract-waves",
+  "barCount": 80,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 14,
+  "mirror": true,
+  "primaryColor": "#a855f7",
+  "secondaryColor": "#ec4899",
+  "accentColor": "#38bdf8",
+  "backgroundColor": "#060711",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.22
+}

@@ -3,10 +3,26 @@ import { parseMilkJsonSync } from '../engines/MilkDropEngine';
 import type {
   AudioMotionPresetConfig,
   ClassicPresetConfig,
+  ReactAudioVisualizeConfig,
   SpatialPresetConfig,
+  SuiteVisualPresetConfig,
   VisualizerPreset,
+  WaveJsPresetConfig,
   WaveSurferPresetConfig,
 } from '../types/visualizer';
+
+const SUITE_JSON_FORMATS = new Set([
+  'libvisual-json',
+  'glava-json',
+  'vsxu-json',
+  'magic-json',
+  'vsdc-json',
+  'renderforest-json',
+  'winamp-json',
+  'mediamonkey-json',
+  'potplayer-json',
+  'vlc-json',
+]);
 
 const codeCache = new Map<string, string>();
 
@@ -91,6 +107,24 @@ export function hydratePresetParsedFields(preset: VisualizerPreset, rawCode: str
     } catch {
       // ignore
     }
+  } else if (preset.format === 'wavejs-json' && trimmed.startsWith('{')) {
+    try {
+      updated.parsedWaveJs = JSON.parse(trimmed) as WaveJsPresetConfig;
+    } catch {
+      // ignore
+    }
+  } else if (preset.format === 'rav-json' && trimmed.startsWith('{')) {
+    try {
+      updated.parsedRav = JSON.parse(trimmed) as ReactAudioVisualizeConfig;
+    } catch {
+      // ignore
+    }
+  } else if (SUITE_JSON_FORMATS.has(preset.format) && trimmed.startsWith('{')) {
+    try {
+      updated.parsedSuite = JSON.parse(trimmed) as SuiteVisualPresetConfig;
+    } catch {
+      // ignore
+    }
   }
   return updated;
 }
@@ -102,7 +136,10 @@ export async function ensurePresetHydrated(preset: VisualizerPreset): Promise<Vi
       (preset.format === 'classic-json' && !preset.parsedClassic) ||
       (preset.format === 'spatial3d-json' && !preset.parsedSpatial) ||
       (preset.format === 'wavesurfer-json' && !preset.parsedWaveSurfer) ||
-      (preset.format === 'audiomotion-json' && !preset.parsedAudioMotion)
+      (preset.format === 'audiomotion-json' && !preset.parsedAudioMotion) ||
+      (preset.format === 'wavejs-json' && !preset.parsedWaveJs) ||
+      (preset.format === 'rav-json' && !preset.parsedRav) ||
+      (SUITE_JSON_FORMATS.has(preset.format) && !preset.parsedSuite)
     ) {
       return hydratePresetParsedFields(preset, preset.code);
     }

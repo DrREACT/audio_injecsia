@@ -1,0 +1,17 @@
+{
+  "engine": "glava",
+  "name": "GLava — Radial Mod (Cyan)",
+  "mode": "radial",
+  "barCount": 72,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 16,
+  "mirror": true,
+  "primaryColor": "#22d3ee",
+  "secondaryColor": "#10b981",
+  "accentColor": "#f8fafc",
+  "backgroundColor": "#05080f",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.22
+}

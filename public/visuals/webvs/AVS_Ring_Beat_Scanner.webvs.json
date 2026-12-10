@@ -1,0 +1,30 @@
+{
+  "name": "AVS — Beat Particle Rings",
+  "clearFrame": false,
+  "components": [
+    {
+      "type": "FadeOut",
+      "speed": 0.1,
+      "color": "#050811"
+    },
+    {
+      "type": "SuperScope",
+      "source": "WAVEFORM",
+      "channel": "CENTER",
+      "drawMode": "DOTS",
+      "thickness": 3,
+      "colors": [
+        "#f97316",
+        "#facc15",
+        "#ec4899"
+      ],
+      "cycleSpeed": 0.04,
+      "code": {
+        "init": "n=220;t=0;",
+        "perFrame": "t=t+0.05+b*0.2;",
+        "onBeat": "",
+        "perPoint": "r=0.35+v*0.45+0.1*sin(i*12+t); a=i*6.28318+t; x=cos(a)*r; y=sin(a)*r;"
+      }
+    }
+  ]
+}

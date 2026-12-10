@@ -1,0 +1,17 @@
+{
+  "engine": "vsxu",
+  "name": "VSXu — Modular Beat Tunnel",
+  "mode": "beat-tunnel",
+  "barCount": 64,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 14,
+  "mirror": true,
+  "primaryColor": "#ec4899",
+  "secondaryColor": "#38bdf8",
+  "accentColor": "#f8fafc",
+  "backgroundColor": "#06050e",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.16
+}

@@ -1,0 +1,17 @@
+{
+  "engine": "renderforest",
+  "name": "Renderforest — EDM Ring Shockwave",
+  "mode": "edm-ring-shockwave",
+  "barCount": 72,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 20,
+  "mirror": true,
+  "primaryColor": "#10b981",
+  "secondaryColor": "#22d3ee",
+  "accentColor": "#f97316",
+  "backgroundColor": "#050810",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.22
+}

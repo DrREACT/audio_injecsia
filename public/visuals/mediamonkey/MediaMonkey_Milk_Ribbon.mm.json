@@ -1,0 +1,17 @@
+{
+  "engine": "mediamonkey",
+  "name": "MediaMonkey — Milk Ribbon Flow",
+  "mode": "milk-ribbon",
+  "barCount": 64,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 14,
+  "mirror": true,
+  "primaryColor": "#22d3ee",
+  "secondaryColor": "#10b981",
+  "accentColor": "#f472b6",
+  "backgroundColor": "#050810",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.18
+}

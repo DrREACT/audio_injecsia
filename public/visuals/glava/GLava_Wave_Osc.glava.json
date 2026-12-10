@@ -1,0 +1,17 @@
+{
+  "engine": "glava",
+  "name": "GLava — Dual Wave Mod",
+  "mode": "wave",
+  "barCount": 128,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 14,
+  "mirror": true,
+  "primaryColor": "#06b6d4",
+  "secondaryColor": "#f97316",
+  "accentColor": "#f8fafc",
+  "backgroundColor": "#05080f",
+  "lineWidth": 2.8,
+  "trailAlpha": 0.22
+}

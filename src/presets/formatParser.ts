@@ -11,10 +11,27 @@ import type {
   ClassicPresetConfig,
   EngineId,
   PresetSourceFormat,
+  ReactAudioVisualizeConfig,
   SpatialPresetConfig,
+  SuiteEngineId,
+  SuiteVisualPresetConfig,
   VisualizerPreset,
+  WaveJsPresetConfig,
   WaveSurferPresetConfig,
 } from '../types/visualizer';
+
+const SUITE_META_MAP: Record<SuiteEngineId, { format: PresetSourceFormat; ext: string; origin: string }> = {
+  libvisual: { format: 'libvisual-json', ext: 'libvis.json', origin: 'Libvisual Suite JSON' },
+  glava: { format: 'glava-json', ext: 'glava.json', origin: 'GLava Suite JSON' },
+  vsxu: { format: 'vsxu-json', ext: 'vsxu.json', origin: 'VSXu Suite JSON' },
+  magic: { format: 'magic-json', ext: 'magic.json', origin: 'Magic Music Visuals JSON' },
+  vsdc: { format: 'vsdc-json', ext: 'vsdc.json', origin: 'VSDC Audio Spectrum JSON' },
+  renderforest: { format: 'renderforest-json', ext: 'rf.json', origin: 'Renderforest Audio Visual JSON' },
+  winamp: { format: 'winamp-json', ext: 'winamp.json', origin: 'Winamp Classic Vis JSON' },
+  mediamonkey: { format: 'mediamonkey-json', ext: 'mm.json', origin: 'MediaMonkey Vis JSON' },
+  potplayer: { format: 'potplayer-json', ext: 'pot.json', origin: 'PotPlayer Vis JSON' },
+  vlc: { format: 'vlc-json', ext: 'vlc.json', origin: 'VLC Audio Vis JSON' },
+};
 
 export interface ParsedImportedPreset {
   preset: VisualizerPreset;
@@ -84,7 +101,11 @@ export async function detectAndParsePresetFile(
   textContent: string
 ): Promise<ParsedImportedPreset> {
   const lower = filename.toLowerCase();
-  const baseName = filename.replace(/\.(milk\.json|vis\.json|3d\.json|ws\.json|am\.json|viz\.js|[^.]+)$/i, '') || 'İmport Olunmuş Preset';
+  const baseName =
+    filename.replace(
+      /\.(milk\.json|vis\.json|3d\.json|ws\.json|am\.json|webvs\.json|rav\.json|wavejs\.json|libvis\.json|glava\.json|vsxu\.json|magic\.json|vsdc\.json|rf\.json|winamp\.json|mm\.json|pot\.json|vlc\.json|viz\.js|[^.]+)$/i,
+      ''
+    ) || 'İmport Olunmuş Preset';
   const trimmed = textContent.trim();
 
   if (!trimmed) {
@@ -204,6 +225,76 @@ export async function detectAndParsePresetFile(
       };
     }
 
+    if (json.engine === 'webvs' || lower.endsWith('.webvs.json') || Array.isArray(json.components)) {
+      return {
+        preset: {
+          id: `custom-${Date.now()}`,
+          name: String((json.name as string) || baseName),
+          engine: 'webvs',
+          format: 'webvs-json',
+          originTag: 'Webvs AVS WebGL',
+          description: `${filename} — Winamp AVS / Webvs JSON preseti.`,
+          code: JSON.stringify(json, null, 2),
+          isCustom: true,
+        },
+      };
+    }
+
+    if (json.engine === 'react-audio-visualize' || lower.endsWith('.rav.json')) {
+      const cfg = json as unknown as ReactAudioVisualizeConfig;
+      return {
+        preset: {
+          id: `custom-${Date.now()}`,
+          name: String(cfg.name || baseName),
+          engine: 'react-audio-visualize',
+          format: 'rav-json',
+          originTag: 'react-audio-visualize JSON',
+          description: `${filename} — react-audio-visualize spektr preseti.`,
+          code: JSON.stringify(cfg, null, 2),
+          parsedRav: cfg,
+          isCustom: true,
+        },
+      };
+    }
+
+    if (json.engine === 'wavejs' || lower.endsWith('.wavejs.json') || Array.isArray(json.animations)) {
+      const cfg = json as unknown as WaveJsPresetConfig;
+      return {
+        preset: {
+          id: `custom-${Date.now()}`,
+          name: String(cfg.name || baseName),
+          engine: 'wavejs',
+          format: 'wavejs-json',
+          originTag: 'Wave.js (@foobar404/wave)',
+          description: `${filename} — Wave.js animasiya preseti.`,
+          code: JSON.stringify(cfg, null, 2),
+          parsedWaveJs: cfg,
+          isCustom: true,
+        },
+      };
+    }
+
+    const suiteEngineByExt = (Object.entries(SUITE_META_MAP) as [SuiteEngineId, { format: PresetSourceFormat; ext: string; origin: string }][]).find(
+      ([engId, meta]) => json.engine === engId || lower.endsWith(`.${meta.ext}`)
+    );
+    if (suiteEngineByExt) {
+      const [engId, meta] = suiteEngineByExt;
+      const cfg = { ...(json as Record<string, unknown>), engine: engId } as unknown as SuiteVisualPresetConfig;
+      return {
+        preset: {
+          id: `custom-${Date.now()}`,
+          name: String(cfg.name || baseName),
+          engine: engId,
+          format: meta.format,
+          originTag: meta.origin,
+          description: `${filename} — ${meta.origin} preseti.`,
+          code: JSON.stringify(cfg, null, 2),
+          parsedSuite: cfg,
+          isCustom: true,
+        },
+      };
+    }
+
     // Default JSON -> Butterchurn / MilkDrop JSON
     const presetObj = parseMilkJsonSync(trimmed);
     return {
@@ -263,7 +354,7 @@ export async function detectAndParsePresetFile(
   }
 
   throw new Error(
-    `"${filename}" faylının formatı tanınmadı. Dəstəklənən formatlar: .milk, .json, .ws.json, .am.json, .glsl, .frag, .fs, .js, .vis, .ini`
+    `"${filename}" faylının formatı tanınmadı. Dəstəklənən formatlar: .milk, .json, .webvs.json, .wavejs.json, .rav.json, .ws.json, .am.json, .glava.json, .libvis.json, .vsxu.json, .magic.json, .vsdc.json, .rf.json, .winamp.json, .mm.json, .pot.json, .vlc.json, .glsl, .frag, .fs, .js, .vis, .ini`
   );
 }
 
@@ -316,6 +407,19 @@ export async function getExportPayload(
     script: 'viz.js',
     wavesurfer: 'ws.json',
     audiomotion: 'am.json',
+    webvs: 'webvs.json',
+    'react-audio-visualize': 'rav.json',
+    wavejs: 'wavejs.json',
+    libvisual: 'libvis.json',
+    glava: 'glava.json',
+    vsxu: 'vsxu.json',
+    magic: 'magic.json',
+    vsdc: 'vsdc.json',
+    renderforest: 'rf.json',
+    winamp: 'winamp.json',
+    mediamonkey: 'mm.json',
+    potplayer: 'pot.json',
+    vlc: 'vlc.json',
   };
 
   const mimeMap: Record<PresetSourceFormat, string> = {
@@ -327,6 +431,19 @@ export async function getExportPayload(
     'js-script': 'text/javascript;charset=utf-8',
     'wavesurfer-json': 'application/json;charset=utf-8',
     'audiomotion-json': 'application/json;charset=utf-8',
+    'webvs-json': 'application/json;charset=utf-8',
+    'rav-json': 'application/json;charset=utf-8',
+    'wavejs-json': 'application/json;charset=utf-8',
+    'libvisual-json': 'application/json;charset=utf-8',
+    'glava-json': 'application/json;charset=utf-8',
+    'vsxu-json': 'application/json;charset=utf-8',
+    'magic-json': 'application/json;charset=utf-8',
+    'vsdc-json': 'application/json;charset=utf-8',
+    'renderforest-json': 'application/json;charset=utf-8',
+    'winamp-json': 'application/json;charset=utf-8',
+    'mediamonkey-json': 'application/json;charset=utf-8',
+    'potplayer-json': 'application/json;charset=utf-8',
+    'vlc-json': 'application/json;charset=utf-8',
   };
 
   return {

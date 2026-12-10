@@ -19,15 +19,28 @@ interface VisualBrowserPanelProps {
   onResetBrowser: () => void;
 }
 
-const ENGINE_OPTIONS: { value: EngineId | 'all'; label: string }[] = [
+const ENGINE_BASE_OPTIONS: { value: EngineId | 'all'; label: string }[] = [
   { value: 'all', label: 'Hamısı (Bütün Mühərriklər)' },
-  { value: 'milkdrop', label: 'MilkDrop (.milk)' },
+  { value: 'milkdrop', label: 'MilkDrop (.milk / ProjectM / Butterchurn)' },
+  { value: 'webvs', label: 'Webvs (Winamp AVS WebGL)' },
+  { value: 'wavejs', label: 'Wave.js (@foobar404/wave)' },
+  { value: 'react-audio-visualize', label: 'react-audio-visualize' },
   { value: 'audiomotion', label: 'AudioMotion-Analyzer' },
   { value: 'wavesurfer', label: 'WaveSurfer.js' },
-  { value: 'classic', label: 'Winamp / AIMP / Poweramp' },
-  { value: 'glsl', label: 'GLSL Shader' },
+  { value: 'glsl', label: 'GLSL Fragment Shader' },
   { value: 'spatial3d', label: '3D Spatial' },
-  { value: 'script', label: 'JS Skript' },
+  { value: 'classic', label: 'Klassik Pleyer (Winamp/AIMP/Poweramp)' },
+  { value: 'script', label: 'JS Skript (Canvas2D)' },
+  { value: 'libvisual', label: 'Libvisual Suite' },
+  { value: 'glava', label: 'GLava Desktop Spectrum' },
+  { value: 'vsxu', label: 'VSXu Audio Modular' },
+  { value: 'magic', label: 'Magic Music Visuals' },
+  { value: 'vsdc', label: 'VSDC Audio Spectrum' },
+  { value: 'renderforest', label: 'Renderforest Audio Visual' },
+  { value: 'winamp', label: 'Winamp Classic Vis' },
+  { value: 'mediamonkey', label: 'MediaMonkey Vis' },
+  { value: 'potplayer', label: 'PotPlayer Vis' },
+  { value: 'vlc', label: 'VLC Audio Vis' },
 ];
 
 export const VisualBrowserPanel: React.FC<VisualBrowserPanelProps> = ({
@@ -44,6 +57,20 @@ export const VisualBrowserPanel: React.FC<VisualBrowserPanelProps> = ({
   onResetBrowser,
 }) => {
   const [search, setSearch] = useState('');
+
+  const engineOptionsWithCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of presets) {
+      counts.set(p.engine, (counts.get(p.engine) || 0) + 1);
+    }
+    return ENGINE_BASE_OPTIONS.map((opt) => {
+      const cnt = opt.value === 'all' ? presets.length : counts.get(opt.value) || 0;
+      return {
+        value: opt.value,
+        label: `${opt.label} (${cnt})`,
+      };
+    });
+  }, [presets]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -74,11 +101,16 @@ export const VisualBrowserPanel: React.FC<VisualBrowserPanelProps> = ({
       {/* Engine Selector + Reset */}
       <div className="flex flex-wrap items-end gap-1.5 sm:gap-2">
         <div className="flex-1 min-w-[110px]">
-          <label className="block text-[var(--text-muted)] mb-1 truncate">Mühərrik</label>
+          <div className="flex items-center justify-between mb-1 gap-2">
+            <label className="text-[var(--text-muted)] truncate">Mühərrik</label>
+            <span className="text-[10px] tabular-nums text-[var(--text-muted)] shrink-0">
+              {filtered.length} / {presets.length}
+            </span>
+          </div>
           <CustomSelect
             ariaLabel="Vizualizasiya mühərriki"
             value={engineFilter}
-            options={ENGINE_OPTIONS}
+            options={engineOptionsWithCounts}
             onChange={(v) => onChangeEngineFilter(v as EngineId | 'all')}
           />
         </div>

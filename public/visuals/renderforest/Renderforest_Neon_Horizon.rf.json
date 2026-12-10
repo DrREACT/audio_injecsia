@@ -1,0 +1,17 @@
+{
+  "engine": "renderforest",
+  "name": "Renderforest — Neon Grid Horizon",
+  "mode": "neon-grid-horizon",
+  "barCount": 64,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 14,
+  "mirror": true,
+  "primaryColor": "#ec4899",
+  "secondaryColor": "#22d3ee",
+  "accentColor": "#facc15",
+  "backgroundColor": "#060512",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.26
+}

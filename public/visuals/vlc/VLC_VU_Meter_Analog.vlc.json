@@ -1,0 +1,17 @@
+{
+  "engine": "vlc",
+  "name": "VLC — Dual Analog VU Meter",
+  "mode": "vu-meter-analog",
+  "barCount": 36,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 14,
+  "mirror": true,
+  "primaryColor": "#f97316",
+  "secondaryColor": "#facc15",
+  "accentColor": "#ef4444",
+  "backgroundColor": "#08090e",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.4
+}

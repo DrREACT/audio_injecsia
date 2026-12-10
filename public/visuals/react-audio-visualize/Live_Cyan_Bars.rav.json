@@ -1,0 +1,15 @@
+{
+  "engine": "react-audio-visualize",
+  "name": "React Audio Visualize — Live Cyan",
+  "styleMode": "live-bars",
+  "barWidth": 4,
+  "gap": 2,
+  "barRadius": 50,
+  "barColor": "#38bdf8",
+  "barColorSecondary": "#10b981",
+  "backgroundColor": "#05080f",
+  "smoothing": 0.45,
+  "sensitivity": 1.35,
+  "glow": 12,
+  "mirror": true
+}

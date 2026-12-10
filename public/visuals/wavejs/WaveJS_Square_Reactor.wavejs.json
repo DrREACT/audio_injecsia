@@ -1,0 +1,19 @@
+{
+  "engine": "wavejs",
+  "name": "Wave.js — Geometric Square",
+  "backgroundColor": "#060812",
+  "trailAlpha": 0.26,
+  "rotateSpeed": 0,
+  "glow": 14,
+  "animations": [
+    {
+      "type": "Square",
+      "count": 48,
+      "frequencyBand": "mids",
+      "lineWidth": 2.5,
+      "lineColor": "#ec4899",
+      "fillColor": "#06b6d4",
+      "rounded": true
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "name": "AVS — SuperScope Polar Vortex",
+  "clearFrame": false,
+  "components": [
+    {
+      "type": "FadeOut",
+      "speed": 0.08,
+      "color": "#04060c"
+    },
+    {
+      "type": "DynamicMovement",
+      "coord": "POLAR",
+      "bFilter": true,
+      "noGrid": false,
+      "compat": true,
+      "code": {
+        "init": "",
+        "perFrame": "",
+        "onBeat": "r=r+0.08;",
+        "perPixel": "d=d*0.97; r=r+0.025;"
+      }
+    },
+    {
+      "type": "SuperScope",
+      "source": "SPECTRUM",
+      "channel": "CENTER",
+      "drawMode": "LINES",
+      "thickness": 2,
+      "colors": [
+        "#06b6d4",
+        "#10b981",
+        "#f97316",
+        "#38bdf8"
+      ],
+      "cycleSpeed": 0.03,
+      "code": {
+        "init": "n=180;t=0;",
+        "perFrame": "t=t+0.04;",
+        "onBeat": "t=t+0.25;",
+        "perPoint": "a=i*6.28318*2+t; rad=0.25+v*0.55; x=cos(a)*rad; y=sin(a)*rad;"
+      }
+    },
+    {
+      "type": "Mirror",
+      "mode": "LEFT_TO_RIGHT"
+    }
+  ]
+}

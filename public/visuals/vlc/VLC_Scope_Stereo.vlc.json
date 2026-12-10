@@ -1,0 +1,17 @@
+{
+  "engine": "vlc",
+  "name": "VLC — Dual Stereo Scope",
+  "mode": "scope-stereo",
+  "barCount": 128,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 14,
+  "mirror": true,
+  "primaryColor": "#34d399",
+  "secondaryColor": "#38bdf8",
+  "accentColor": "#f8fafc",
+  "backgroundColor": "#04070d",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.25
+}

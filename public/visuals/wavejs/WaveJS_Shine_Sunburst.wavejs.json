@@ -1,0 +1,19 @@
+{
+  "engine": "wavejs",
+  "name": "Wave.js — Solar Shine Rays",
+  "backgroundColor": "#08060d",
+  "trailAlpha": 0.24,
+  "rotateSpeed": 0.5,
+  "glow": 15,
+  "animations": [
+    {
+      "type": "Shine",
+      "count": 60,
+      "frequencyBand": "highs",
+      "lineWidth": 2.5,
+      "lineColor": "#facc15",
+      "fillColor": "#f97316",
+      "rounded": true
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "engine": "potplayer",
+  "name": "PotPlayer — Ambience Silk Glow",
+  "mode": "ambience-glow",
+  "barCount": 80,
+  "sensitivity": 1.35,
+  "smoothing": 0.72,
+  "speed": 1.2,
+  "glow": 14,
+  "mirror": true,
+  "primaryColor": "#ec4899",
+  "secondaryColor": "#818cf8",
+  "accentColor": "#22d3ee",
+  "backgroundColor": "#060611",
+  "lineWidth": 2.4,
+  "trailAlpha": 0.16
+}
