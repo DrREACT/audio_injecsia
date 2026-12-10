@@ -48,6 +48,7 @@ import type {
   EqBandCount,
   EqPresetItem,
   MicSettings,
+  MilkRendererMode,
   MixerState,
   RepeatMode,
   SynthSettings,
@@ -113,6 +114,7 @@ interface PersistedAppSettings {
   libraryTab?: LibraryTab;
   activePresetId?: string;
   liveAutoApply?: boolean;
+  milkRendererMode?: MilkRendererMode;
   autoCycle?: AutoCycleSettings;
   visualEngineFilter?: EngineId | 'all';
   visualSortBy?: VisualSortBy;
@@ -422,6 +424,10 @@ export default function App() {
   const [liveAutoApply, setLiveAutoApply] = useState<boolean>(
     () => initialSettings.liveAutoApply ?? true
   );
+  const [milkRendererMode, setMilkRendererMode] = useState<MilkRendererMode>(() => {
+    const m = initialSettings.milkRendererMode;
+    return m === 'projectm' || m === 'butterchurn' ? m : 'auto';
+  });
   const [applyTrigger, setApplyTrigger] = useState(0);
   const [diagnostic, setDiagnostic] = useState<EngineDiagnostic | null>(null);
 
@@ -681,6 +687,7 @@ export default function App() {
       libraryTab,
       activePresetId,
       liveAutoApply,
+      milkRendererMode,
       autoCycle,
       visualEngineFilter,
       visualSortBy,
@@ -714,6 +721,7 @@ export default function App() {
     libraryTab,
     activePresetId,
     liveAutoApply,
+    milkRendererMode,
     autoCycle,
     visualEngineFilter,
     visualSortBy,
@@ -807,7 +815,7 @@ export default function App() {
     if (!liveAutoApply) return;
     const timer = window.setTimeout(() => {
       setApplyTrigger((n) => n + 1);
-    }, 260);
+    }, 150);
     return () => clearTimeout(timer);
   }, [editorCode, liveAutoApply]);
 
@@ -1422,7 +1430,7 @@ export default function App() {
             continue;
           }
           const text = new TextDecoder('utf-8').decode(buf);
-          const { preset } = detectAndParsePresetFile(file.name, text);
+          const { preset, warning } = await detectAndParsePresetFile(file.name, text);
           const savedPreset: VisualizerPreset = { ...preset, isCustom: true };
           setPresets((prev) => {
             const next = [savedPreset, ...prev];
@@ -1441,6 +1449,9 @@ export default function App() {
           setDiagnostic(null);
           setSection('vizual');
           notify(`"${savedPreset.name}" (${savedPreset.originTag}) yükləndi!`, 'success');
+          if (warning) {
+            notify(warning, 'info');
+          }
         } catch (err) {
           notify(
             err instanceof Error ? err.message : `${file.name} oxuna bilmədi.`,
@@ -1680,9 +1691,9 @@ export default function App() {
     notify(`"${name}" yeni preset kimi yadda saxlanıldı.`, 'success');
   };
 
-  const handleExportPreset = (target?: 'native' | 'milk-ini' | 'butterchurn-json') => {
+  const handleExportPreset = async (target?: 'native' | 'milk-ini' | 'butterchurn-json') => {
     try {
-      const payload = getExportPayload(activePreset, editorCode, target);
+      const payload = await getExportPayload(activePreset, editorCode, target);
       const blob = new Blob([payload.content], { type: payload.mimeType });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -1927,6 +1938,7 @@ export default function App() {
               activePreset={activePreset}
               editorCode={editorCode}
               applyTrigger={applyTrigger}
+              milkRendererMode={milkRendererMode}
               isRecording={isRecording}
               recordSeconds={recordSeconds}
               onToggleRecord={() => void handleToggleRecordVideo()}
@@ -1949,6 +1961,8 @@ export default function App() {
                     code={editorCode}
                     liveAutoApply={liveAutoApply}
                     diagnostic={diagnostic}
+                    milkRendererMode={milkRendererMode}
+                    onChangeMilkRendererMode={setMilkRendererMode}
                     onChangeCode={setEditorCode}
                     onToggleLiveAutoApply={() => setLiveAutoApply((v) => !v)}
                     onApplyCode={() => setApplyTrigger((n) => n + 1)}
@@ -1961,7 +1975,7 @@ export default function App() {
                     onSaveAsNewPreset={handleSaveAsNewPreset}
                     onCreateNewPreset={handleCreateNewPreset}
                     onImportFiles={(fl) => void handleIngestFiles(fl)}
-                    onExportPreset={handleExportPreset}
+                    onExportPreset={(t) => void handleExportPreset(t)}
                   />
                 )}
 

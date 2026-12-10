@@ -97,7 +97,12 @@ function scanPublicAudioDir(rootDir: string): ScannedAudioEntry[] {
   if (!fs.existsSync(rootDir)) return [];
   const results: ScannedAudioEntry[] = [];
   const walk = (dir: string, relBase: string) => {
-    const entries = fs.readdirSync(dir, {withFileTypes: true});
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, {withFileTypes: true});
+    } catch {
+      return;
+    }
     for (const entry of entries) {
       if (entry.name.startsWith('.') || entry.name.toLowerCase() === 'thumbs.db') continue;
       const full = path.join(dir, entry.name);
@@ -107,7 +112,12 @@ function scanPublicAudioDir(rootDir: string): ScannedAudioEntry[] {
       } else if (entry.isFile()) {
         const ext = path.extname(entry.name).toLowerCase();
         if (NON_AUDIO_EXTS.has(ext)) continue;
-        const stat = fs.statSync(full);
+        let stat: fs.Stats;
+        try {
+          stat = fs.statSync(full);
+        } catch {
+          continue;
+        }
         if (stat.size <= 0) continue;
         const cleanTitle = entry.name
           .replace(/\.[^.]+$/, '')
@@ -145,9 +155,24 @@ function attachAudioMimeMiddleware(
     if (audioMime) {
       const origWriteHead = res.writeHead.bind(res);
       res.writeHead = (statusCode: number, ...rest: unknown[]) => {
-        const currentCt = String(res.getHeader('content-type') || '').toLowerCase();
-        if (!currentCt || currentCt === 'application/octet-stream') {
-          res.setHeader('Content-Type', audioMime);
+        const headerArgIndex =
+          typeof rest[0] === 'string' ? (typeof rest[1] === 'object' && rest[1] !== null ? 1 : -1) : typeof rest[0] === 'object' && rest[0] !== null ? 0 : -1;
+        if (headerArgIndex >= 0) {
+          const hdrs = {...(rest[headerArgIndex] as Record<string, string>)};
+          const ctKey = Object.keys(hdrs).find((k) => k.toLowerCase() === 'content-type');
+          const ctVal = ctKey ? String(hdrs[ctKey]).toLowerCase() : '';
+          if (!ctKey || ctVal === 'application/octet-stream') {
+            if (ctKey && ctKey !== 'Content-Type') {
+              delete hdrs[ctKey];
+            }
+            hdrs['Content-Type'] = audioMime;
+            rest[headerArgIndex] = hdrs;
+          }
+        } else {
+          const currentCt = String(res.getHeader('content-type') || '').toLowerCase();
+          if (!currentCt || currentCt === 'application/octet-stream') {
+            res.setHeader('Content-Type', audioMime);
+          }
         }
         return origWriteHead(statusCode, ...rest);
       };
@@ -156,7 +181,35 @@ function attachAudioMimeMiddleware(
   });
 }
 
+function attachProjectmWasmMiddleware(
+  middlewares: {use: (route: string, fn: (req: any, res: any, next: () => void) => void) => void},
+  pkgDistDir: string
+): void {
+  middlewares.use('/wasm/projectm', (req, res, next) => {
+    const cleanUrl = (req.url || '').split('?')[0];
+    if (cleanUrl === '/koel_projectm.js' || cleanUrl === '/koel_projectm.wasm') {
+      const target = path.join(pkgDistDir, cleanUrl.slice(1));
+      if (fs.existsSync(target)) {
+        const isWasm = cleanUrl.endsWith('.wasm');
+        res.setHeader(
+          'Content-Type',
+          isWasm ? 'application/wasm' : 'application/javascript; charset=utf-8'
+        );
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        fs.createReadStream(target).pipe(res);
+        return;
+      }
+    }
+    next();
+  });
+}
+
 export default defineConfig(() => {
+  const projectmDistDir = path.resolve(
+    __dirname,
+    'node_modules/@koel-project/projectm-wasm/dist'
+  );
+
   return {
     plugins: [
       react(),
@@ -176,6 +229,29 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+        },
+      },
+      {
+        name: 'projectm-wasm-assets',
+        configureServer(server) {
+          attachProjectmWasmMiddleware(server.middlewares, projectmDistDir);
+        },
+        configurePreviewServer(server) {
+          attachProjectmWasmMiddleware(server.middlewares, projectmDistDir);
+        },
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const distDir = path.resolve(__dirname, 'dist');
+          const targetDir = path.join(distDir, 'wasm/projectm');
+          if (fs.existsSync(distDir) && fs.existsSync(projectmDistDir)) {
+            fs.mkdirSync(targetDir, {recursive: true});
+            for (const file of ['koel_projectm.js', 'koel_projectm.wasm']) {
+              const srcFile = path.join(projectmDistDir, file);
+              if (fs.existsSync(srcFile)) {
+                fs.copyFileSync(srcFile, path.join(targetDir, file));
+              }
+            }
           }
         },
       },
@@ -232,6 +308,9 @@ export default defineConfig(() => {
       },
     },
     server: {
+      host: '0.0.0.0',
+      port: 3000,
+      allowedHosts: true,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',

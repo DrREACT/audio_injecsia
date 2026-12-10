@@ -201,6 +201,7 @@ export class AudioEngine {
   private timeBuffer: Uint8Array<ArrayBuffer> = new Uint8Array(2048);
   private timeBufferL: Uint8Array<ArrayBuffer> = new Uint8Array(512);
   private timeBufferR: Uint8Array<ArrayBuffer> = new Uint8Array(512);
+  private pcmFloatBuffer: Float32Array<ArrayBuffer> = new Float32Array(576);
 
   // Spectral-flux BPM tracker
   private fluxHistory: number[] = [];
@@ -1329,6 +1330,16 @@ export class AudioEngine {
       elapsed,
       delta,
     };
+  }
+
+  public sampleMonoFloatPcm(target?: Float32Array<ArrayBuffer>): Float32Array<ArrayBuffer> {
+    const out = target ?? this.pcmFloatBuffer;
+    if (!this.analyser) {
+      out.fill(0);
+      return out;
+    }
+    this.analyser.getFloatTimeDomainData(out);
+    return out;
   }
 
   private startBufferAtOffset(

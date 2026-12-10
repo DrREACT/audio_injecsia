@@ -3,12 +3,13 @@ import { Camera, Eye, EyeOff, Maximize2, Minimize2, Square, Video } from 'lucide
 import type { AudioEngine } from '../audio/AudioEngine';
 import { ClassicSpectrumEngine } from '../engines/ClassicSpectrumEngine';
 import { GlslShaderEngine } from '../engines/GlslShaderEngine';
-import { MilkDropEngine } from '../engines/MilkDropEngine';
+import { MilkDropEngine, resolveMilkBackend } from '../engines/MilkDropEngine';
 import { ScriptedCanvasEngine } from '../engines/ScriptedCanvasEngine';
 import { Spatial3DEngine } from '../engines/Spatial3DEngine';
 import type {
   AudioTelemetry,
   EngineDiagnostic,
+  MilkRendererMode,
   VisualizerPreset,
 } from '../types/visualizer';
 
@@ -19,6 +20,7 @@ interface VisualizerViewportProps {
   activePreset: VisualizerPreset;
   editorCode: string;
   applyTrigger: number;
+  milkRendererMode: MilkRendererMode;
   isRecording: boolean;
   recordSeconds: number;
   onToggleRecord: () => void;
@@ -34,6 +36,7 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
   activePreset,
   editorCode,
   applyTrigger,
+  milkRendererMode,
   isRecording,
   recordSeconds,
   onToggleRecord,
@@ -94,6 +97,14 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
         ? 'glsl'
         : 'canvas2d';
 
+  const activeMilkBackend =
+    activePreset.engine === 'milkdrop'
+      ? resolveMilkBackend(editorCode, milkRendererMode)
+      : 'butterchurn';
+
+  const canvasKey =
+    contextGroup === 'milkdrop' ? `milkdrop-${activeMilkBackend}` : contextGroup;
+
   const latestPresetRef = useRef(activePreset);
   const latestCodeRef = useRef(editorCode);
   latestPresetRef.current = activePreset;
@@ -124,7 +135,6 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
 
     let unsubscribeBus: (() => void) | null = null;
     const preset = latestPresetRef.current;
-    const code = latestCodeRef.current;
 
     const handleContextLost = (ev: Event) => {
       ev.preventDefault();
@@ -139,23 +149,21 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
     try {
       if (preset.engine === 'milkdrop') {
         const ctx = audioEngine.ensureContext();
-        const engine = new MilkDropEngine(canvas, ctx, audioEngine.getAnalysisBus());
+        const engine = new MilkDropEngine(
+          canvas,
+          ctx,
+          audioEngine.getAnalysisBus(),
+          activeMilkBackend
+        );
         engine.resize(width, height);
         milkRef.current = engine;
         unsubscribeBus = audioEngine.onBusReady((busNode) => {
           engine.connectAudio(busNode);
         });
-        if (preset.parsedMilk && code.trim() === preset.code.trim()) {
-          engine.loadPresetObject(preset.parsedMilk, 0.4);
-          onDiagnostic({ ok: true, message: 'MilkDrop preseti aktivdir.' });
-        } else {
-          onDiagnostic(engine.loadFromSource(code, 0.4));
-        }
       } else if (preset.engine === 'glsl') {
         const engine = new GlslShaderEngine(canvas);
         engine.resize(width, height);
         glslRef.current = engine;
-        onDiagnostic(engine.loadShaderSource(code));
       } else if (preset.engine === 'classic') {
         const fallbackCfg = preset.parsedClassic ?? {
           engine: 'classic',
@@ -177,7 +185,6 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
         const engine = new ClassicSpectrumEngine(canvas, fallbackCfg);
         engine.resize(width, height);
         classicRef.current = engine;
-        onDiagnostic(engine.loadConfig(code));
       } else if (preset.engine === 'spatial3d') {
         const fallbackSpatial = preset.parsedSpatial ?? {
           engine: 'spatial3d',
@@ -197,14 +204,12 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
         const engine = new Spatial3DEngine(canvas, fallbackSpatial);
         engine.resize(width, height);
         spatialRef.current = engine;
-        onDiagnostic(engine.loadConfig(code));
       } else if (preset.engine === 'script') {
         const engine = new ScriptedCanvasEngine(canvas, (errMsg) => {
           onDiagnostic({ ok: false, message: `Skript xətası: ${errMsg}` });
         });
         engine.resize(width, height);
         scriptRef.current = engine;
-        onDiagnostic(engine.loadScript(code));
       }
     } catch (err) {
       onDiagnostic({
@@ -244,27 +249,51 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
       scriptRef.current?.dispose();
       scriptRef.current = null;
     };
-  }, [contextGroup, activePreset.engine, audioEngine, onDiagnostic, onCanvasReady, onCanvasResize]);
+  }, [
+    canvasKey,
+    activePreset.engine,
+    activeMilkBackend,
+    audioEngine,
+    onDiagnostic,
+    onCanvasReady,
+    onCanvasResize,
+  ]);
 
   useEffect(() => {
-    const preset = activePreset;
+    const preset = latestPresetRef.current;
+    const code = latestCodeRef.current;
+    let cancelled = false;
+
     if (preset.engine === 'milkdrop' && milkRef.current) {
-      if (preset.parsedMilk && editorCode.trim() === preset.code.trim()) {
+      if (
+        activeMilkBackend === 'butterchurn' &&
+        preset.parsedMilk &&
+        code.trim() === preset.code.trim()
+      ) {
         milkRef.current.loadPresetObject(preset.parsedMilk, 0.8);
-        onDiagnostic({ ok: true, message: 'MilkDrop preseti yükləndi.' });
+        onDiagnostic({ ok: true, message: 'Butterchurn WebGL2 preseti aktivdir.' });
       } else {
-        onDiagnostic(milkRef.current.loadFromSource(editorCode, 0.6));
+        onDiagnostic({ ok: true, message: 'MilkDrop preseti hazırlanır...' });
+        void milkRef.current.loadFromSourceAsync(code, 0.6).then((diag) => {
+          if (!cancelled) {
+            onDiagnostic(diag);
+          }
+        });
       }
     } else if (preset.engine === 'glsl' && glslRef.current) {
-      onDiagnostic(glslRef.current.loadShaderSource(editorCode));
+      onDiagnostic(glslRef.current.loadShaderSource(code));
     } else if (preset.engine === 'classic' && classicRef.current) {
-      onDiagnostic(classicRef.current.loadConfig(editorCode));
+      onDiagnostic(classicRef.current.loadConfig(code));
     } else if (preset.engine === 'spatial3d' && spatialRef.current) {
-      onDiagnostic(spatialRef.current.loadConfig(editorCode));
+      onDiagnostic(spatialRef.current.loadConfig(code));
     } else if (preset.engine === 'script' && scriptRef.current) {
-      onDiagnostic(scriptRef.current.loadScript(editorCode));
+      onDiagnostic(scriptRef.current.loadScript(code));
     }
-  }, [activePreset.id, applyTrigger, editorCode, activePreset, onDiagnostic]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [canvasKey, activePreset.id, activePreset.engine, activeMilkBackend, applyTrigger, onDiagnostic]);
 
   useEffect(() => {
     let rafId = 0;
@@ -282,7 +311,11 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
       const frame = audioEngine.sampleFrame(elapsed, delta);
 
       if (milkRef.current) {
-        milkRef.current.render();
+        if (milkRef.current.getActiveBackend() === 'projectm') {
+          milkRef.current.render(audioEngine.sampleMonoFloatPcm());
+        } else {
+          milkRef.current.render();
+        }
       } else if (glslRef.current) {
         glslRef.current.render(frame);
       } else if (classicRef.current) {
@@ -404,7 +437,7 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
     >
       <div ref={stageRef} className="flex-1 min-h-0 relative overflow-hidden bg-black">
         <canvas
-          key={contextGroup}
+          key={canvasKey}
           ref={canvasRef}
           className="w-full h-full block"
         />

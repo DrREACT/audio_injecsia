@@ -1,17 +1,20 @@
 # Yoxlama və Test Nəticələri (VERIFICATION)
 
-> Son yenilənmə: 2026-12-09  
+> Son yenilənmə: 2026-12-10  
 > Qayda: Burada yalnız faktiki icra edilmiş yoxlamalar və onların real nəticələri qeyd olunur.
 
-## 1. İcra Edilmiş Yoxlamalar (2026-12-09 — Audio INJECSIA V3.1)
+## 1. İcra Edilmiş Yoxlamalar (2026-12-10 — Audio INJECSIA V3.2)
 
 | Yoxlama | Alət / Komanda | Status | Nəticə / Qeyd |
 | :--- | :--- | :--- | :--- |
 | TypeScript tip və sintaksis analizi | `lint_applet` (`tsc --noEmit`) | Uğurlu | 0 xəta |
-| Production build & manifest generasiyası | `compile_applet` (`vite build`) | Uğurlu | `Build succeeded - the applet is compiled` |
-| `dist/audio/manifest.json` və fayl bütövlüyü | `npx tsx -e` | Uğurlu | 2 `.mp3` faylı (`OKABER _ Rip Van Winkle(MP3_320K).mp3` 7,606,138 bayt, `Rəmiş - Meyxanalar (KranK Remix) (320kbps).mp3` 6,545,424 bayt) həm `public/audio/`, həm də `dist/audio/` daxilində təsdiqləndi; 56 audio uzantısı təyin edildi |
-| Canlı dev server (`/api/default-audio` + HTTP Range 206 + Unicode URL) | `restart_dev_server` + `curl` (`http://127.0.0.1:3000`) | Uğurlu | `/api/default-audio` JSON qaytardı; hər iki trek (`Rəmiş` Unicode daxil) `Range: 0-1023` ilə `206 Partial Content`, `Content-Type: audio/mpeg` olaraq verildi |
-| Brauzer içi DOM / Audio dinləmə / `decodeAudioData` fallback / 3s canlı polling testi | — | İcra edilməyib | Headless brauzer E2E aləti bu mühitdə mövcud olmadığı üçün brauzerdə real səs oxutma və yeni fayl əlavə etmə ssenarisi istifadəçi tərəfindən yoxlanılmalıdır |
+| Production build & WASM/manifest çıxışı | `compile_applet` (`vite build`) + `ls -lh dist/wasm/projectm/` | Uğurlu | `Build succeeded - the applet is compiled`; `dist/wasm/projectm/koel_projectm.js` (115K) + `koel_projectm.wasm` (920K) və `dist/audio/manifest.json` mövcuddur |
+| Dev server `Host` yoxlaması & restart | `restart_dev_server` + `curl -H "Host: ais-dev-...run.app" http://127.0.0.1:3000/` | Uğurlu | Əvvəlki `403 Blocked request` düzəldi → `200 OK`; `http://127.0.0.1:8080/` → `200 OK` |
+| WASM & Audio endpoint yoxlamaları | `curl` (`http://127.0.0.1:3000`) | Uğurlu | `/wasm/projectm/koel_projectm.js` (`200`, `application/javascript`), `/wasm/projectm/koel_projectm.wasm` (`200`, `application/wasm`, 941,261 bayt), `/api/default-audio` (`200`, 2 trek), `/audio/Rəmiş...mp3` (`Range: 0-1023` → `206 Partial Content`, `audio/mpeg`) |
+| Native `<select>` yoxlaması | `grep -rn "<select" src/` | Uğurlu | 0 native `<select>` elementi |
+| Brauzer içi WebGL2 ProjectM WASM / Poweramp `.milk` render & Audio E2E testi | — | İcra edilməyib | Bu mühitdə headless brauzer / real GPU WebGL2 konteksti olmadığı üçün ProjectM WASM vizual kadr çıxışı, FPS və PNG/Video ixracı canlı brauzerdə istifadəçi tərəfindən yoxlanılmalıdır |
+
+## 2. Əvvəlki Yoxlamalar (2026-12-09 — Audio INJECSIA V3.1)
 
 ## 2. Aşkarlanmış və Həll Edilmiş Kök Səbəblər (V3.1)
 1. **Ölü `FALLBACK_DEFAULT_TRACKS` & Keçməyən `activeTrackId`:** `App.tsx`-də mövcud olmayan 3 `.wav` faylı ilkin state-də verilirdi və `activeTrackId` həmin ölü ID-də qalırdı (`refreshDefaultAudioFolder` onu yeniləmirdi). `virtual:default-audio-manifest` və `activeTrackId` etibarlılıq yoxlaması ilə kökündən həll edildi.

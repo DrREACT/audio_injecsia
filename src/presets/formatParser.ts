@@ -1,6 +1,9 @@
 import {
+  hasMilkHlslShaders,
+  hasPowerampBarsKeys,
   isMilkIniText,
-  parseMilkPresetSource,
+  parseMilkJsonSync,
+  parseMilkPresetSourceAsync,
   serializeMilkToIni,
 } from '../engines/MilkDropEngine';
 import type {
@@ -74,10 +77,10 @@ function parseClassicIniFallback(raw: string, baseName: string): ClassicPresetCo
   };
 }
 
-export function detectAndParsePresetFile(
+export async function detectAndParsePresetFile(
   filename: string,
   textContent: string
-): ParsedImportedPreset {
+): Promise<ParsedImportedPreset> {
   const lower = filename.toLowerCase();
   const baseName = filename.replace(/\.[^.]+$/, '') || 'İmport Olunmuş Preset';
   const trimmed = textContent.trim();
@@ -166,7 +169,7 @@ export function detectAndParsePresetFile(
     }
 
     // Default JSON -> Butterchurn / MilkDrop JSON
-    const { presetObj } = parseMilkPresetSource(trimmed);
+    const presetObj = parseMilkJsonSync(trimmed);
     return {
       preset: {
         id: `custom-${Date.now()}`,
@@ -182,21 +185,26 @@ export function detectAndParsePresetFile(
     };
   }
 
-  // 4. Classic Winamp / Poweramp / ProjectM .milk INI text
+  // 4. Classic Winamp / Poweramp / ProjectM .milk INI text (rendered directly via ProjectM v4.1.8 WASM)
   if (lower.endsWith('.milk') || isMilkIniText(trimmed)) {
-    const { presetObj } = parseMilkPresetSource(trimmed);
+    const isHlsl = hasMilkHlslShaders(trimmed);
+    const hasBars = hasPowerampBarsKeys(trimmed);
     return {
       preset: {
         id: `custom-${Date.now()}`,
         name: baseName,
         engine: 'milkdrop',
         format: 'milk',
-        originTag: '.milk INI (Winamp/Poweramp/ProjectM)',
-        description: `${filename} — Orijinal MilkDrop .milk INI preseti.`,
+        originTag: isHlsl
+          ? 'Poweramp / MilkDrop2 HLSL (.milk)'
+          : '.milk INI (Winamp/Poweramp/ProjectM)',
+        description: `${filename} — Orijinal .milk INI preseti (ProjectM v4.1.8 WASM mühərriki ilə işləyir).`,
         code: textContent,
-        parsedMilk: presetObj,
         isCustom: true,
       },
+      warning: hasBars
+        ? 'Poweramp-a məxsus bars_* açarları ProjectM standartında nəzərə alınmır; digər EEL2/HLSL şaderlər aktivdir.'
+        : undefined,
     };
   }
 
@@ -223,12 +231,13 @@ export function detectAndParsePresetFile(
   );
 }
 
-export function getExportPayload(
+export async function getExportPayload(
   preset: VisualizerPreset,
   editorCode: string,
   targetFormat?: 'native' | 'milk-ini' | 'butterchurn-json'
-): { content: string; filename: string; mimeType: string } {
-  const safeBase = preset.name.replace(/[^a-zA-Z0-9_\-\u0400-\u04FF\u0100-\u017F ]+/g, '_').trim() || 'preset';
+): Promise<{ content: string; filename: string; mimeType: string }> {
+  const safeBase =
+    preset.name.replace(/[^a-zA-Z0-9_\-\u0400-\u04FF\u0100-\u017F ]+/g, '_').trim() || 'preset';
 
   if (preset.engine === 'milkdrop') {
     if (targetFormat === 'milk-ini') {
@@ -239,7 +248,7 @@ export function getExportPayload(
           mimeType: 'text/plain;charset=utf-8',
         };
       }
-      const { presetObj } = parseMilkPresetSource(editorCode);
+      const { presetObj } = await parseMilkPresetSourceAsync(editorCode);
       return {
         content: serializeMilkToIni(presetObj, preset.name),
         filename: `${safeBase}.milk`,
@@ -248,7 +257,7 @@ export function getExportPayload(
     }
 
     if (targetFormat === 'butterchurn-json' || !isMilkIniText(editorCode)) {
-      const { presetObj } = parseMilkPresetSource(editorCode);
+      const { presetObj } = await parseMilkPresetSourceAsync(editorCode);
       return {
         content: JSON.stringify(presetObj, null, 2),
         filename: `${safeBase}.milk.json`,

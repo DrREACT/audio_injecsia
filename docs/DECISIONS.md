@@ -10,3 +10,12 @@
    `App.tsx`-də `onEnded`, `handlePrevTrack` və `handleNextTrack` trekləri `crossTabPlayback === false` olduqda yalnız aktiv trekin aid olduğu `sourceTab` (`default` və ya `user`) daxilində seçir.
 5. **Sıfır Native Browser Dropdown (`CustomSelect`) + IndexedDB:**  
    Bütün native `<select>` elementləri portallaşdırılmış `CustomSelect` ilə əvəzlənib; istifadəçinin yüklədiyi audio fayl blobları `IndexedDB`-də, bütün UI/DSP ayarları isə `localStorage`-də saxlanılır.
+6. **Poweramp `.milk` HLSL Dəstəyi — ProjectM v4.1.8 WASM (`@koel-project/projectm-wasm`) + Asinxron `milkdrop-preset-converter` Düzəlişi:**  
+   `milkdrop-preset-converter@0.1.2` paketində `convertPreset()` asinxron (`Promise`) qaytardığı halda əvvəl sinxron kimi çağırılırdı və daxilindəki `hlslparser-js` Poweramp-ın mürəkkəb HLSL riyaziyyatını korlayırdı (`bvec2 && bvec2`, `ivec3`). Buna görə:
+   - Mövcud 5 vizualizasiya mühərriki qorunmaqla `MilkDropEngine` daxilinə **ProjectM v4.1.8 WASM** (`ProjectMWasmRenderer`) əlavə edildi;
+   - `milkRendererMode` (`auto` default, `projectm`, `butterchurn`) üzrə bütün `.milk` INI + HLSL presetləri avtomatik olaraq **ProjectM WASM** mühərrikində işləyir, Butterchurn JSON presetləri isə **Butterchurn**-də qalır;
+   - `Butterchurn` və `ProjectM WASM` bir `<canvas>` WebGL2 kontekstində toqquşmasın deyə `VisualizerViewport` kanvası `milkdrop-${activeMilkBackend}` açarı ilə izolyasiya edilir və `preserveDrawingBuffer: true` patch-i tətbiq olunur;
+   - `milkdrop-preset-converter` fallback/ixrac yolu `await Promise.resolve(convertFn(...))` ilə düzəldildi;
+   - ProjectM v4.1.8 Poweramp-ın özünəməxsus `bars_*` açarlarını dəstəkləmədiyi üçün bu açarlar aşkarlandıqda istifadəçiyə məlumat xəbərdarlığı göstərilir.
+7. **Vite Dev Server Proxy Host İcazəsi (`allowedHosts: true`):**  
+   Xarici preview `Host` başlıqları Vite-ın host yoxlamasından `403 Blocked request` almaması üçün `vite.config.ts` daxilində `server.allowedHosts: true` və `host: '0.0.0.0'` təyin edildi; `scanPublicAudioDir` və `attachAudioMimeMiddleware` gücləndirildi.

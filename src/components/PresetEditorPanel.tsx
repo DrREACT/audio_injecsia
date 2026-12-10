@@ -19,6 +19,7 @@ import type {
   ClassicPresetConfig,
   EngineDiagnostic,
   EngineId,
+  MilkRendererMode,
   SpatialPresetConfig,
   SpatialSceneMode,
   VisualizerPreset,
@@ -29,6 +30,8 @@ interface PresetEditorPanelProps {
   code: string;
   liveAutoApply: boolean;
   diagnostic: EngineDiagnostic | null;
+  milkRendererMode: MilkRendererMode;
+  onChangeMilkRendererMode: (mode: MilkRendererMode) => void;
   onChangeCode: (next: string) => void;
   onToggleLiveAutoApply: () => void;
   onApplyCode: () => void;
@@ -64,6 +67,8 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
   code,
   liveAutoApply,
   diagnostic,
+  milkRendererMode,
+  onChangeMilkRendererMode,
   onChangeCode,
   onToggleLiveAutoApply,
   onApplyCode,
@@ -463,6 +468,27 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
         </div>
       </div>
 
+      {/* MilkDrop Engine Mode Selector (Auto / ProjectM v4.1.8 WASM / Butterchurn) */}
+      {preset.engine === 'milkdrop' && (
+        <div className="px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50 flex items-center justify-between gap-2 shrink-0 text-xs">
+          <span className="text-[var(--text-secondary)] font-medium whitespace-nowrap">
+            MilkDrop Mühərriki:
+          </span>
+          <div className="w-56 max-w-full">
+            <CustomSelect
+              ariaLabel="MilkDrop Mühərriki"
+              value={milkRendererMode}
+              onChange={(val) => onChangeMilkRendererMode(val as MilkRendererMode)}
+              options={[
+                { value: 'auto', label: 'Avtomatik (.milk → ProjectM WASM)' },
+                { value: 'projectm', label: 'ProjectM v4.1.8 WASM (.milk)' },
+                { value: 'butterchurn', label: 'Butterchurn WebGL2 (JSON / Converter)' },
+              ]}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Diagnostic Banner */}
       {diagnostic && !diagnostic.ok && (
         <div
@@ -474,6 +500,13 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
             {diagnostic.line ? `Sətir ${diagnostic.line}: ` : ''}
             {diagnostic.message}
           </div>
+        </div>
+      )}
+
+      {diagnostic && diagnostic.ok && diagnostic.message && preset.engine === 'milkdrop' && (
+        <div className="px-3 py-1.5 bg-[var(--accent-soft)] border-b border-[var(--border-subtle)] text-[11px] text-[var(--accent)] flex items-center gap-2 shrink-0">
+          <Sparkles className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">{diagnostic.message}</span>
         </div>
       )}
 

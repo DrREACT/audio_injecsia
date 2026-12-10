@@ -5,6 +5,9 @@ export type EngineId =
   | 'spatial3d'
   | 'script';
 
+export type MilkRendererMode = 'auto' | 'projectm' | 'butterchurn';
+export type MilkActiveBackend = 'projectm' | 'butterchurn';
+
 export type PresetSourceFormat =
   | 'milk'
   | 'butterchurn-json'

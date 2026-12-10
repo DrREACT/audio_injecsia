@@ -14,3 +14,4 @@
    - **Redaktor / Vizualizasiya / Video Çək:** Hər bölmədə sıfırlama düyməsi, bütün açılan siyahılar `CustomSelect` ilə, bütün seçimlər `localStorage`-də yadda saxlanılır.
    - **Vizualizasiya Ekranı Üzəri:** Sağ aşağı küncdə **4 düymə** — `REC`, `Ekran Şəkli (PNG)`, `HUD Gizlət/Göstər` və `Tam Ekran`; alt hissədə telemetriya zolağı (`Bas`, `Orta`, `Zil`, `BPM`, `FPS`).
 5. **Ümumi Qayda:** Proyektin heç bir yerində brauzerin native `<select>` dropdown-u istifadə edilmir; edilən bütün ayarlar avtomatik yaddaşa yazılır və hər bölmədə sıfırlama düyməsi mövcuddur.
+6. **Poweramp / MilkDrop2 `.milk` HLSL Dəstəyi & Server Stabilliyi:** `.milk` INI və `PSVERSION=2/3` HLSL (`warp`/`comp`) shaderli Poweramp presetləri birbaşa brauzerdə göstərilməli, `MilkDrop` mühərrikində ProjectM WASM / Butterchurn rejimi seçilə bilməli (seçim yaddaşda saxlanmalı), mövcud 5 mühərrik pozulmamalı və dev server `3000` portunda problemsiz açılmalıdır.

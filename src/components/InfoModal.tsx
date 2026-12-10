@@ -79,7 +79,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({ open, onClose }) => {
             </h3>
             <ul className="space-y-1.5 text-xs">
               <li>
-                <strong className="text-[var(--accent)]">MilkDrop / Butterchurn:</strong> Winamp, ProjectM və Poweramp-da istifadə olunan <code className="text-[var(--text-primary)] font-semibold">.milk</code> INI və <code className="text-[var(--text-primary)] font-semibold">.json</code> Butterchurn presetlərini WebGL2 ilə göstərir.
+                <strong className="text-[var(--accent)]">MilkDrop (ProjectM WASM + Butterchurn):</strong> Winamp, ProjectM və Poweramp-da istifadə olunan <code className="text-[var(--text-primary)] font-semibold">.milk</code> INI / HLSL şaderlərini birbaşa ProjectM v4.1.8 WASM (WebGL2) ilə, <code className="text-[var(--text-primary)] font-semibold">.json</code> presetlərini isə Butterchurn ilə işlədir.
               </li>
               <li>
                 <strong className="text-[var(--accent)]">GLSL Fragment Shader:</strong> <code className="text-[var(--text-primary)] font-semibold">.glsl</code>, <code className="text-[var(--text-primary)] font-semibold">.frag</code>, <code className="text-[var(--text-primary)] font-semibold">.fs</code> shaderlərini canlı audio tekstura və uniformlarla işlədir.
