@@ -7,15 +7,18 @@ import {
   Download,
   FilePlus2,
   FolderOpen,
-  RotateCcw,
   Save,
   Sliders,
   Sparkles,
 } from 'lucide-react';
 import { isMilkIniText } from '../engines/MilkDropEngine';
 import { SUITE_MODES } from '../engines/SuiteVisualEngines';
-import { CustomSelect } from './ui/CustomSelect';
 import { DjCrossfader } from './ui/DjCrossfader';
+import {
+  HardwareBankSelector,
+  HardwareSwitchPad,
+  HardwareToggleGroup,
+} from './ui/HardwareToggleControl';
 import type {
   AudioMotionPresetConfig,
   ClassicMode,
@@ -72,7 +75,6 @@ interface PresetEditorPanelProps {
   onChangeCode: (next: string) => void;
   onToggleLiveAutoApply: () => void;
   onApplyCode: () => void;
-  onResetPreset: () => void;
   onUpdateCurrentPreset: () => void;
   onSaveAsNewPreset: (name: string) => void;
   onCreateNewPreset: (templateKind: EngineId | 'milk-ini') => void;
@@ -109,7 +111,6 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
   onChangeCode,
   onToggleLiveAutoApply,
   onApplyCode,
-  onResetPreset,
   onUpdateCurrentPreset,
   onSaveAsNewPreset,
   onCreateNewPreset,
@@ -661,16 +662,6 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
             </div>
           )}
         </div>
-
-        <button
-          type="button"
-          onClick={onResetPreset}
-          title="İlkin vəziyyətə qaytar"
-          className="px-2 py-1 rounded-md text-xs font-semibold bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] border border-[var(--accent)]/45 hover:border-[var(--accent)] transition-colors flex items-center gap-1"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>Sıfırla</span>
-        </button>
       </div>
 
       {/* Save-As Inline Prompt */}
@@ -762,20 +753,18 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
       {preset.engine === 'milkdrop' && (
         <div className="px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50 flex items-center justify-between gap-2 shrink-0 text-xs">
           <span className="text-[var(--text-secondary)] font-medium whitespace-nowrap">
-            MilkDrop Mühərriki:
+            MilkDrop:
           </span>
-          <div className="w-56 max-w-full">
-            <CustomSelect
-              ariaLabel="MilkDrop Mühərriki"
-              value={milkRendererMode}
-              onChange={(val) => onChangeMilkRendererMode(val as MilkRendererMode)}
-              options={[
-                { value: 'auto', label: 'Avtomatik (.milk → ProjectM WASM)' },
-                { value: 'projectm', label: 'ProjectM v4.1.8 WASM (.milk)' },
-                { value: 'butterchurn', label: 'Butterchurn WebGL2 (JSON / Converter)' },
-              ]}
-            />
-          </div>
+          <HardwareToggleGroup<MilkRendererMode>
+            ariaLabel="MilkDrop Mühərriki"
+            value={milkRendererMode}
+            onChange={onChangeMilkRendererMode}
+            options={[
+              { value: 'auto', label: 'Avto' },
+              { value: 'projectm', label: 'ProjectM' },
+              { value: 'butterchurn', label: 'Butterchurn' },
+            ]}
+          />
         </div>
       )}
 
@@ -846,17 +835,18 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
           {preset.engine === 'classic' && parsedClassic && (
             <>
               <div>
-                <label className="block text-[var(--text-muted)] mb-1">Pleyer Stil Rejimi</label>
-                <CustomSelect
+                <div className="text-[var(--text-muted)] mb-1">Pleyer Stil Rejimi</div>
+                <HardwareBankSelector
                   ariaLabel="Pleyer Stil Rejimi"
+                  bankLabel="CLASSIC"
                   value={parsedClassic.mode}
                   onChange={(val) => updateClassicField('mode', val as ClassicMode)}
                   options={[
-                    { value: 'winamp-bars', label: 'Winamp Classic Fire Bars' },
-                    { value: 'aimp-vu-mirror', label: 'AIMP Analog VU & Mirror' },
-                    { value: 'jetaudio-ribbon', label: 'jetAudio Horizon Ribbon' },
-                    { value: 'poweramp-radial', label: 'Poweramp Radial Beat Ring' },
-                    { value: 'oscilloscope-xy', label: 'Dual Oscilloscope & XY Vector' },
+                    { value: 'winamp-bars', label: 'Winamp Classic Fire Bars', badge: 'WA' },
+                    { value: 'aimp-vu-mirror', label: 'AIMP Analog VU & Mirror', badge: 'AIMP' },
+                    { value: 'jetaudio-ribbon', label: 'jetAudio Horizon Ribbon', badge: 'JET' },
+                    { value: 'poweramp-radial', label: 'Poweramp Radial Beat Ring', badge: 'PA' },
+                    { value: 'oscilloscope-xy', label: 'Dual Oscilloscope & XY Vector', badge: 'XY' },
                   ]}
                 />
               </div>
@@ -868,15 +858,11 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
               <ParamSlider label="Xətt qalınlığı" value={parsedClassic.lineWidth} min={1} max={8} step={0.5} onChange={(v) => updateClassicField('lineWidth', v)} />
               <ParamSlider label="Fırlanma sürəti" value={parsedClassic.rotationSpeed} min={-2} max={2} step={0.05} onChange={(v) => updateClassicField('rotationSpeed', v)} />
 
-              <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 cursor-pointer">
-                <span>Güzgü əksi (Mirror)</span>
-                <input
-                  type="checkbox"
-                  checked={parsedClassic.mirror}
-                  onChange={(e) => updateClassicField('mirror', e.target.checked)}
-                  className="accent-[var(--accent)]"
-                />
-              </label>
+              <HardwareSwitchPad
+                active={parsedClassic.mirror}
+                label="Güzgü əksi (Mirror)"
+                onToggle={() => updateClassicField('mirror', !parsedClassic.mirror)}
+              />
 
               <div className="grid grid-cols-2 gap-2.5">
                 <ColorPicker label="Əsas Rəng" value={parsedClassic.primaryColor} onChange={(v) => updateClassicField('primaryColor', v)} />
@@ -890,16 +876,16 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
           {preset.engine === 'spatial3d' && parsedSpatial && (
             <>
               <div>
-                <label className="block text-[var(--text-muted)] mb-1">3D Səhnə</label>
-                <CustomSelect
+                <div className="text-[var(--text-muted)] mb-1">3D Səhnə</div>
+                <HardwareToggleGroup<SpatialSceneMode>
                   ariaLabel="3D Səhnə"
                   value={parsedSpatial.scene}
-                  onChange={(val) => updateSpatialField('scene', val as SpatialSceneMode)}
+                  onChange={(val) => updateSpatialField('scene', val)}
                   options={[
-                    { value: 'terrain-mesh', label: '3D Audio Terrain Mesh' },
-                    { value: 'warp-tunnel', label: '3D Hyperdrive Beat Tunnel' },
-                    { value: 'harmonic-sphere', label: '3D Harmonic Fibonacci Sphere' },
-                    { value: 'cymatic-grid', label: '3D Cymatic Wave Matrix' },
+                    { value: 'terrain-mesh', label: 'Terrain' },
+                    { value: 'warp-tunnel', label: 'Tunnel' },
+                    { value: 'harmonic-sphere', label: 'Sphere' },
+                    { value: 'cymatic-grid', label: 'Cymatic' },
                   ]}
                 />
               </div>
@@ -910,15 +896,11 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
               <ParamSlider label="Hissəcik ölçüsü" value={parsedSpatial.particleSize} min={1} max={7} step={0.2} onChange={(v) => updateSpatialField('particleSize', v)} />
               <ParamSlider label="Bloom parıltısı" value={parsedSpatial.bloom} min={0} max={28} step={1} onChange={(v) => updateSpatialField('bloom', v)} />
 
-              <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 cursor-pointer">
-                <span>Karkas xətləri (Wireframe)</span>
-                <input
-                  type="checkbox"
-                  checked={parsedSpatial.wireframe}
-                  onChange={(e) => updateSpatialField('wireframe', e.target.checked)}
-                  className="accent-[var(--accent)]"
-                />
-              </label>
+              <HardwareSwitchPad
+                active={parsedSpatial.wireframe}
+                label="Karkas xətləri (Wireframe)"
+                onToggle={() => updateSpatialField('wireframe', !parsedSpatial.wireframe)}
+              />
 
               <div className="grid grid-cols-2 gap-2.5">
                 <ColorPicker label="Əsas Rəng" value={parsedSpatial.primaryColor} onChange={(v) => updateSpatialField('primaryColor', v)} />
@@ -948,16 +930,16 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
           {preset.engine === 'wavesurfer' && parsedWaveSurfer && (
             <>
               <div>
-                <label className="block text-[var(--text-muted)] mb-1">WaveSurfer Rejimi</label>
-                <CustomSelect
+                <div className="text-[var(--text-muted)] mb-1">WaveSurfer Rejimi</div>
+                <HardwareToggleGroup<WaveSurferDisplayMode>
                   ariaLabel="WaveSurfer rejimi"
                   value={parsedWaveSurfer.mode}
-                  onChange={(val) => updateWaveSurferField('mode', val as WaveSurferDisplayMode)}
+                  onChange={(val) => updateWaveSurferField('mode', val)}
                   options={[
-                    { value: 'bars', label: 'Neon Barlar' },
-                    { value: 'mirror-wave', label: 'Güzgü Stereo Dalğa' },
-                    { value: 'neon-ribbon', label: 'Neon Lent (Ribbon)' },
-                    { value: 'radial-wave', label: 'Dairəvi (Radial)' },
+                    { value: 'bars', label: 'Barlar' },
+                    { value: 'mirror-wave', label: 'Güzgü' },
+                    { value: 'neon-ribbon', label: 'Lent' },
+                    { value: 'radial-wave', label: 'Radial' },
                   ]}
                 />
               </div>
@@ -967,15 +949,11 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
               <ParamSlider label="Dalğa hündürlüyü" value={parsedWaveSurfer.barHeight} min={0.4} max={2.5} step={0.05} onChange={(v) => updateWaveSurferField('barHeight', v)} />
               <ParamSlider label="Parıltı (Glow)" value={parsedWaveSurfer.glow} min={0} max={28} step={1} onChange={(v) => updateWaveSurferField('glow', v)} />
               <ParamSlider label="Reaktivlik" value={parsedWaveSurfer.reactivity} min={0.4} max={2.5} step={0.05} onChange={(v) => updateWaveSurferField('reactivity', v)} />
-              <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 cursor-pointer">
-                <span>Split Stereo Kanallar</span>
-                <input
-                  type="checkbox"
-                  checked={parsedWaveSurfer.splitChannels}
-                  onChange={(e) => updateWaveSurferField('splitChannels', e.target.checked)}
-                  className="accent-[var(--accent)]"
-                />
-              </label>
+              <HardwareSwitchPad
+                active={parsedWaveSurfer.splitChannels}
+                label="Split Stereo Kanallar"
+                onToggle={() => updateWaveSurferField('splitChannels', !parsedWaveSurfer.splitChannels)}
+              />
               <div className="grid grid-cols-1 min-[220px]:grid-cols-2 gap-2">
                 <ColorPicker label="Dalğa" value={parsedWaveSurfer.waveColor} onChange={(v) => updateWaveSurferField('waveColor', v)} />
                 <ColorPicker label="Oxunmuş" value={parsedWaveSurfer.progressColor} onChange={(v) => updateWaveSurferField('progressColor', v)} />
@@ -988,26 +966,27 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
           {preset.engine === 'audiomotion' && parsedAudioMotion && (
             <>
               <div>
-                <label className="block text-[var(--text-muted)] mb-1">Oktava / Spektr Rejimi</label>
-                <CustomSelect
+                <div className="text-[var(--text-muted)] mb-1">Oktava / Spektr Rejimi</div>
+                <HardwareBankSelector
                   ariaLabel="AudioMotion rejimi"
+                  bankLabel="OCTAVE"
                   value={String(parsedAudioMotion.mode)}
                   onChange={(val) => updateAudioMotionField('mode', Number(val))}
                   options={[
-                    { value: '0', label: '0 — Diskret Tezliklər' },
-                    { value: '2', label: '2 — 1/12 Oktava (İncə)' },
-                    { value: '3', label: '3 — 1/8 Oktava' },
-                    { value: '4', label: '4 — 1/6 Oktava' },
-                    { value: '5', label: '5 — 1/4 Oktava' },
-                    { value: '6', label: '6 — 1/3 Oktava (Studio)' },
-                    { value: '8', label: '8 — 1 Oktava' },
-                    { value: '10', label: '10 — Əyri Qrafik (Area)' },
+                    { value: '0', label: '0 — Diskret Tezliklər', badge: '0' },
+                    { value: '2', label: '2 — 1/12 Oktava (İncə)', badge: '1/12' },
+                    { value: '3', label: '3 — 1/8 Oktava', badge: '1/8' },
+                    { value: '4', label: '4 — 1/6 Oktava', badge: '1/6' },
+                    { value: '5', label: '5 — 1/4 Oktava', badge: '1/4' },
+                    { value: '6', label: '6 — 1/3 Oktava (Studio)', badge: '1/3' },
+                    { value: '8', label: '8 — 1 Oktava', badge: '1/1' },
+                    { value: '10', label: '10 — Əyri Qrafik (Area)', badge: 'AREA' },
                   ]}
                 />
               </div>
               <div>
-                <label className="block text-[var(--text-muted)] mb-1">Qradiyent</label>
-                <CustomSelect
+                <div className="text-[var(--text-muted)] mb-1">Qradiyent</div>
+                <HardwareToggleGroup<string>
                   ariaLabel="AudioMotion qradiyenti"
                   value={parsedAudioMotion.gradient}
                   onChange={(val) => updateAudioMotionField('gradient', val)}
@@ -1015,8 +994,8 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
                     { value: 'prism', label: 'Prism' },
                     { value: 'rainbow', label: 'Rainbow' },
                     { value: 'classic', label: 'Classic' },
-                    { value: 'orangered', label: 'OrangeRed' },
-                    { value: 'steelblue', label: 'SteelBlue' },
+                    { value: 'orangered', label: 'Orange' },
+                    { value: 'steelblue', label: 'Steel' },
                   ]}
                 />
               </div>
@@ -1025,22 +1004,26 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
               <ParamSlider label="Sütun Aralığı" value={parsedAudioMotion.barSpace} min={0} max={0.8} step={0.05} onChange={(v) => updateAudioMotionField('barSpace', v)} />
               <ParamSlider label="Radial Fırlanma" value={parsedAudioMotion.spinSpeed ?? 0} min={-8} max={8} step={0.5} onChange={(v) => updateAudioMotionField('spinSpeed', v)} />
               <div className="grid grid-cols-1 min-[220px]:grid-cols-2 gap-2">
-                <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 cursor-pointer">
-                  <span>Radial</span>
-                  <input type="checkbox" checked={parsedAudioMotion.radial} onChange={(e) => updateAudioMotionField('radial', e.target.checked)} className="accent-[var(--accent)]" />
-                </label>
-                <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 cursor-pointer">
-                  <span>LED Bar</span>
-                  <input type="checkbox" checked={parsedAudioMotion.ledBars} onChange={(e) => updateAudioMotionField('ledBars', e.target.checked)} className="accent-[var(--accent)]" />
-                </label>
-                <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 cursor-pointer">
-                  <span>Lumi</span>
-                  <input type="checkbox" checked={parsedAudioMotion.lumiBars} onChange={(e) => updateAudioMotionField('lumiBars', e.target.checked)} className="accent-[var(--accent)]" />
-                </label>
-                <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 cursor-pointer">
-                  <span>Pik Xətt</span>
-                  <input type="checkbox" checked={parsedAudioMotion.showPeaks} onChange={(e) => updateAudioMotionField('showPeaks', e.target.checked)} className="accent-[var(--accent)]" />
-                </label>
+                <HardwareSwitchPad
+                  active={parsedAudioMotion.radial}
+                  label="Radial"
+                  onToggle={() => updateAudioMotionField('radial', !parsedAudioMotion.radial)}
+                />
+                <HardwareSwitchPad
+                  active={parsedAudioMotion.ledBars}
+                  label="LED Bar"
+                  onToggle={() => updateAudioMotionField('ledBars', !parsedAudioMotion.ledBars)}
+                />
+                <HardwareSwitchPad
+                  active={parsedAudioMotion.lumiBars}
+                  label="Lumi"
+                  onToggle={() => updateAudioMotionField('lumiBars', !parsedAudioMotion.lumiBars)}
+                />
+                <HardwareSwitchPad
+                  active={parsedAudioMotion.showPeaks}
+                  label="Pik Xətt"
+                  onToggle={() => updateAudioMotionField('showPeaks', !parsedAudioMotion.showPeaks)}
+                />
               </div>
               <ColorPicker label="Arxa Fon" value={parsedAudioMotion.backgroundColor || '#06090f'} onChange={(v) => updateAudioMotionField('backgroundColor', v)} />
             </>
@@ -1049,27 +1032,26 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
           {preset.engine === 'wavejs' && parsedWaveJs && (
             <>
               <div>
-                <label className="block text-[var(--text-muted)] mb-1">Wave.js Animasiya Növü (Lay #1)</label>
-                <CustomSelect
+                <div className="text-[var(--text-muted)] mb-1">Wave.js Animasiya Növü (Lay #1)</div>
+                <HardwareBankSelector
                   ariaLabel="Wave.js Animasiya Növü"
+                  bankLabel="LAYER 1"
                   value={parsedWaveJs.animations[0]?.type || 'Turntable'}
                   onChange={(val) => updateWaveJsFirstLayer('type', val as WaveJsAnimationName)}
                   options={WAVEJS_TYPES}
                 />
               </div>
               <div>
-                <label className="block text-[var(--text-muted)] mb-1">Tezlik Diapazonu</label>
-                <CustomSelect
+                <div className="text-[var(--text-muted)] mb-1">Tezlik Diapazonu</div>
+                <HardwareToggleGroup<'base' | 'lows' | 'mids' | 'highs'>
                   ariaLabel="Wave.js Tezlik Diapazonu"
                   value={parsedWaveJs.animations[0]?.frequencyBand || 'mids'}
-                  onChange={(val) =>
-                    updateWaveJsFirstLayer('frequencyBand', val as 'base' | 'lows' | 'mids' | 'highs')
-                  }
+                  onChange={(val) => updateWaveJsFirstLayer('frequencyBand', val)}
                   options={[
-                    { value: 'base', label: 'Sub Bass (base)' },
-                    { value: 'lows', label: 'Alçaq Tezliklər (lows)' },
-                    { value: 'mids', label: 'Orta Tezliklər (mids)' },
-                    { value: 'highs', label: 'Zil Tezliklər (highs)' },
+                    { value: 'base', label: 'Sub' },
+                    { value: 'lows', label: 'Low' },
+                    { value: 'mids', label: 'Mid' },
+                    { value: 'highs', label: 'High' },
                   ]}
                 />
               </div>
@@ -1094,16 +1076,16 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
           {preset.engine === 'react-audio-visualize' && parsedRav && (
             <>
               <div>
-                <label className="block text-[var(--text-muted)] mb-1">Görünüş Rejimi</label>
-                <CustomSelect
+                <div className="text-[var(--text-muted)] mb-1">Görünüş Rejimi</div>
+                <HardwareToggleGroup<RavStyleMode>
                   ariaLabel="react-audio-visualize rejimi"
                   value={parsedRav.styleMode}
-                  onChange={(val) => updateRavField('styleMode', val as RavStyleMode)}
+                  onChange={(val) => updateRavField('styleMode', val)}
                   options={[
-                    { value: 'live-bars', label: 'Live Audio Pill Bars' },
-                    { value: 'waveform-envelope', label: 'Waveform Envelope' },
-                    { value: 'dual-bars', label: 'Dual Mirror Bars' },
-                    { value: 'circular-bars', label: 'Circular Ring Bars' },
+                    { value: 'live-bars', label: 'Bars' },
+                    { value: 'waveform-envelope', label: 'Wave' },
+                    { value: 'dual-bars', label: 'Dual' },
+                    { value: 'circular-bars', label: 'Ring' },
                   ]}
                 />
               </div>
@@ -1113,15 +1095,11 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
               <ParamSlider label="Həssaslıq" value={parsedRav.sensitivity} min={0.4} max={3.5} step={0.05} onChange={(v) => updateRavField('sensitivity', v)} />
               <ParamSlider label="Hamarlama" value={parsedRav.smoothing} min={0} max={0.92} step={0.02} onChange={(v) => updateRavField('smoothing', v)} />
               <ParamSlider label="Parıltı (Glow)" value={parsedRav.glow} min={0} max={32} step={1} onChange={(v) => updateRavField('glow', v)} />
-              <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 cursor-pointer">
-                <span>Mərkəz Güzgüsü (Mirror)</span>
-                <input
-                  type="checkbox"
-                  checked={parsedRav.mirror}
-                  onChange={(e) => updateRavField('mirror', e.target.checked)}
-                  className="accent-[var(--accent)]"
-                />
-              </label>
+              <HardwareSwitchPad
+                active={parsedRav.mirror}
+                label="Mərkəz Güzgüsü (Mirror)"
+                onToggle={() => updateRavField('mirror', !parsedRav.mirror)}
+              />
               <div className="grid grid-cols-1 min-[220px]:grid-cols-2 gap-2">
                 <ColorPicker label="Əsas Rəng" value={toHexColor(parsedRav.barColor, '#38bdf8')} onChange={(v) => updateRavField('barColor', v)} />
                 <ColorPicker label="İkinci Rəng" value={toHexColor(parsedRav.barColorSecondary, '#10b981')} onChange={(v) => updateRavField('barColorSecondary', v)} />
@@ -1133,9 +1111,10 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
           {isSuiteEngineId(preset.engine) && parsedSuite && (
             <>
               <div>
-                <label className="block text-[var(--text-muted)] mb-1">Vizualizasiya Rejimi</label>
-                <CustomSelect
+                <div className="text-[var(--text-muted)] mb-1">Vizualizasiya Rejimi</div>
+                <HardwareBankSelector
                   ariaLabel="Suite vizualizasiya rejimi"
+                  bankLabel="MODE"
                   value={parsedSuite.mode}
                   onChange={(val) => updateSuiteField('mode', val)}
                   options={SUITE_MODES[preset.engine]}
@@ -1148,15 +1127,11 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
               <ParamSlider label="Parıltı (Glow)" value={parsedSuite.glow} min={0} max={36} step={1} onChange={(v) => updateSuiteField('glow', v)} />
               <ParamSlider label="Xətt Qalınlığı" value={parsedSuite.lineWidth} min={1} max={10} step={0.5} onChange={(v) => updateSuiteField('lineWidth', v)} />
               <ParamSlider label="Kadr Təmizləmə (Trail)" value={parsedSuite.trailAlpha} min={0.05} max={1.0} step={0.05} onChange={(v) => updateSuiteField('trailAlpha', v)} />
-              <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 cursor-pointer">
-                <span>Simmetrik Güzgü (Mirror)</span>
-                <input
-                  type="checkbox"
-                  checked={parsedSuite.mirror}
-                  onChange={(e) => updateSuiteField('mirror', e.target.checked)}
-                  className="accent-[var(--accent)]"
-                />
-              </label>
+              <HardwareSwitchPad
+                active={parsedSuite.mirror}
+                label="Simmetrik Güzgü (Mirror)"
+                onToggle={() => updateSuiteField('mirror', !parsedSuite.mirror)}
+              />
               <div className="grid grid-cols-2 gap-2">
                 <ColorPicker label="Əsas" value={toHexColor(parsedSuite.primaryColor, '#22d3ee')} onChange={(v) => updateSuiteField('primaryColor', v)} />
                 <ColorPicker label="İkinci" value={toHexColor(parsedSuite.secondaryColor, '#10b981')} onChange={(v) => updateSuiteField('secondaryColor', v)} />
@@ -1168,19 +1143,15 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
 
           {preset.engine === 'webvs' && parsedWebvs && (
             <div className="space-y-3">
-              <label className="flex items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 cursor-pointer">
-                <span>Hər kadrda fonu təmizlə (clearFrame)</span>
-                <input
-                  type="checkbox"
-                  checked={Boolean(parsedWebvs.clearFrame)}
-                  onChange={(e) =>
-                    onChangeCode(
-                      JSON.stringify({ ...parsedWebvs, clearFrame: e.target.checked }, null, 2)
-                    )
-                  }
-                  className="accent-[var(--accent)]"
-                />
-              </label>
+              <HardwareSwitchPad
+                active={Boolean(parsedWebvs.clearFrame)}
+                label="Hər kadrda fonu təmizlə (clearFrame)"
+                onToggle={() =>
+                  onChangeCode(
+                    JSON.stringify({ ...parsedWebvs, clearFrame: !parsedWebvs.clearFrame }, null, 2)
+                  )
+                }
+              />
               <div className="bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg p-3 space-y-1.5 text-[11px] text-[var(--text-secondary)]">
                 <div className="font-semibold text-[var(--text-primary)]">
                   Webvs AVS Komponent Zənciri ({Array.isArray(parsedWebvs.components) ? parsedWebvs.components.length : 0})

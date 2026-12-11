@@ -1,13 +1,17 @@
-import type { AudioTrack } from '../types/visualizer';
+import type { AudioTrack, TrackAudioFingerprint, TrackId3Tags } from '../types/visualizer';
+import { computeAudioFingerprint, parseAllId3Tags } from './id3Tags';
 
 export interface TrackAnalysisResult {
+  duration: number;
   bpm: number;
   musicalKey: string;
   gainDb: number;
   waveform: number[];
+  id3?: TrackId3Tags;
+  fingerprint?: TrackAudioFingerprint;
 }
 
-const STORAGE_ANALYSIS_CACHE_KEY = 'injecsia_track_analysis_v2';
+const STORAGE_ANALYSIS_CACHE_KEY = 'injecsia_track_analysis_v3';
 const MAX_ANALYZE_BYTES = 50 * 1024 * 1024; // 50 MB guard for safe browser memory
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
@@ -17,6 +21,7 @@ const MAJOR_PROFILE = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.6
 const MINOR_PROFILE = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
 
 let sharedDecodeCtx: AudioContext | null = null;
+const memoryCoverCache = new Map<string, { coverArtUrl: string; coverArtMime?: string }>();
 
 function getDecodeContext(): AudioContext {
   if (!sharedDecodeCtx) {
@@ -47,10 +52,16 @@ function loadAnalysisCache(): Record<string, TrackAnalysisResult> {
 function saveAnalysisCache(sig: string, result: TrackAnalysisResult): void {
   try {
     const cache = loadAnalysisCache();
-    cache[sig] = result;
+    // Strip large coverArtUrl (> 18 KB) from localStorage cache so quota stays healthy
+    let compactId3 = result.id3;
+    if (compactId3?.coverArtUrl && compactId3.coverArtUrl.length > 18000) {
+      const { coverArtUrl: _omit, ...rest } = compactId3;
+      compactId3 = rest;
+    }
+    cache[sig] = { ...result, id3: compactId3 };
     const keys = Object.keys(cache);
-    if (keys.length > 140) {
-      for (const oldKey of keys.slice(0, keys.length - 140)) {
+    if (keys.length > 120) {
+      for (const oldKey of keys.slice(0, keys.length - 120)) {
         delete cache[oldKey];
       }
     }
@@ -66,12 +77,20 @@ export function getCachedTrackAnalysis(track: AudioTrack): TrackAnalysisResult |
   const hit = cache[sig];
   if (
     hit &&
+    typeof hit.duration === 'number' &&
     typeof hit.bpm === 'number' &&
     typeof hit.musicalKey === 'string' &&
     typeof hit.gainDb === 'number' &&
     Array.isArray(hit.waveform) &&
     hit.waveform.length > 0
   ) {
+    const memCover = memoryCoverCache.get(sig);
+    if (memCover && hit.id3 && !hit.id3.coverArtUrl) {
+      return {
+        ...hit,
+        id3: { ...hit.id3, ...memCover },
+      };
+    }
     return hit;
   }
   return null;
@@ -165,7 +184,6 @@ function computeIntegratedGainDb(buffer: AudioBuffer): number {
   }
 
   if (frameEnergies.length === 0) return -36.0;
-  // Simple relative gate: average energy above -10 dB of mean energy
   const meanEnergy = frameEnergies.reduce((a, b) => a + b, 0) / frameEnergies.length;
   const gate = meanEnergy * 0.1;
   let gatedSum = 0;
@@ -182,15 +200,13 @@ function computeIntegratedGainDb(buffer: AudioBuffer): number {
 }
 
 function estimateBpm(mono: Float32Array, sampleRate: number): number {
-  // Compute half-wave rectified energy onset envelope with ~20ms step
   const frameSize = Math.max(256, Math.floor(sampleRate * 0.023));
-  const hopSize = Math.max(128, Math.floor(sampleRate * 0.0116)); // ~86.1 Hz envelope
+  const hopSize = Math.max(128, Math.floor(sampleRate * 0.0116));
   const envRate = sampleRate / hopSize;
   const frameCount = Math.floor((mono.length - frameSize) / hopSize);
   if (frameCount < 100) return 120;
 
   const energies = new Float32Array(frameCount);
-  // Subtle low-pass focus via single-pole IIR to emphasize kick/snare pulse
   let lp = 0;
   const alpha = 0.14;
   for (let f = 0; f < frameCount; f++) {
@@ -204,7 +220,6 @@ function estimateBpm(mono: Float32Array, sampleRate: number): number {
     energies[f] = Math.sqrt(sum / (frameSize / 2));
   }
 
-  // Onset flux (positive energy differences)
   const flux = new Float32Array(frameCount);
   let meanFlux = 0;
   for (let f = 1; f < frameCount; f++) {
@@ -217,7 +232,6 @@ function estimateBpm(mono: Float32Array, sampleRate: number): number {
     flux[f] = Math.max(0, flux[f] - meanFlux * 0.6);
   }
 
-  // Autocorrelation across 62..188 BPM
   let bestBpm = 120;
   let bestScore = -Infinity;
   const bpmScores: { bpm: number; score: number }[] = [];
@@ -231,7 +245,6 @@ function estimateBpm(mono: Float32Array, sampleRate: number): number {
     for (let i = 0; i < limit; i++) {
       corr += flux[i] * flux[i + lag];
     }
-    // Slight harmonic reinforcement at 2x lag for steady meter
     const lag2 = lag * 2;
     if (lag2 < frameCount) {
       let corr2 = 0;
@@ -241,7 +254,6 @@ function estimateBpm(mono: Float32Array, sampleRate: number): number {
       }
       corr += corr2 * 0.35;
     }
-    // Natural tempo prior around 95..140 BPM to resolve half/double-time ambiguity
     const tempoPrior = 1 - 0.18 * Math.pow((bpm - 118) / 70, 2);
     const weighted = (corr / limit) * tempoPrior;
     bpmScores.push({ bpm, score: weighted });
@@ -251,7 +263,6 @@ function estimateBpm(mono: Float32Array, sampleRate: number): number {
     }
   }
 
-  // Double/half check for half-time traps (< 78 BPM when 2*bpm is strong)
   if (bestBpm < 82) {
     const dbl = bpmScores.find((x) => Math.abs(x.bpm - bestBpm * 2) <= 1);
     if (dbl && dbl.score >= bestScore * 0.78) {
@@ -264,7 +275,6 @@ function estimateBpm(mono: Float32Array, sampleRate: number): number {
 
 function estimateMusicalKey(mono: Float32Array, sampleRate: number): string {
   const chroma = new Float64Array(12);
-  // Precompute target MIDI notes C2 (36) to B4 (71) -> 36 pitches
   const midiNotes: { pc: number; omega: number }[] = [];
   for (let midi = 36; midi <= 71; midi++) {
     const freq = 440 * Math.pow(2, (midi - 69) / 12);
@@ -282,7 +292,6 @@ function estimateMusicalKey(mono: Float32Array, sampleRate: number): string {
   const cosCache = midiNotes.map((n) => 2 * Math.cos(n.omega));
 
   for (let start = 0; start + winLen <= mono.length; start += step) {
-    // Frame energy skip for silence
     let e = 0;
     for (let i = 0; i < winLen; i += 4) {
       const v = mono[start + i];
@@ -290,13 +299,11 @@ function estimateMusicalKey(mono: Float32Array, sampleRate: number): string {
     }
     if (e < 0.001) continue;
 
-    // Goertzel magnitude squared for each note across the window (decimated by 2x if sr >= 44100)
     for (let p = 0; p < midiNotes.length; p++) {
       const coeff = cosCache[p];
       let s1 = 0;
       let s2 = 0;
       for (let i = 0; i < winLen; i++) {
-        // Simple Hann-ish edge taper skipped for speed; Goertzel accumulates across 4096 samples
         const s0 = mono[start + i] + coeff * s1 - s2;
         s2 = s1;
         s1 = s0;
@@ -306,7 +313,6 @@ function estimateMusicalKey(mono: Float32Array, sampleRate: number): string {
     }
   }
 
-  // Normalize chroma
   let chromaSum = 0;
   for (let i = 0; i < 12; i++) chromaSum += chroma[i];
   if (chromaSum <= 1e-6) return 'C maj';
@@ -345,12 +351,52 @@ function estimateMusicalKey(mono: Float32Array, sampleRate: number): string {
   return bestKey;
 }
 
+export async function fetchTrackId3Tags(track: AudioTrack, signal?: AbortSignal): Promise<TrackId3Tags | undefined> {
+  if (track.id3?.coverArtUrl && Object.keys(track.id3.rawFrames || {}).length > 0) {
+    return track.id3;
+  }
+  const sig = getCacheSignature(track);
+  const res = await fetch(track.url, { signal, mode: 'cors' });
+  if (!res.ok) return track.id3;
+  const buf = await res.arrayBuffer();
+  const parsed = parseAllId3Tags(buf);
+  if (parsed?.coverArtUrl) {
+    memoryCoverCache.set(sig, {
+      coverArtUrl: parsed.coverArtUrl,
+      coverArtMime: parsed.coverArtMime,
+    });
+  }
+  if (track.id3 && parsed) {
+    return {
+      ...parsed,
+      ...track.id3,
+      coverArtUrl: track.id3.coverArtUrl || parsed.coverArtUrl,
+      coverArtMime: track.id3.coverArtMime || parsed.coverArtMime,
+      rawFrames: { ...(parsed.rawFrames || {}), ...(track.id3.rawFrames || {}) },
+    };
+  }
+  return parsed || track.id3;
+}
+
 export async function analyzeTrackAudio(
   track: AudioTrack,
   signal?: AbortSignal
 ): Promise<TrackAnalysisResult | null> {
+  const sig = getCacheSignature(track);
   const cached = getCachedTrackAnalysis(track);
-  if (cached) return cached;
+  if (cached) {
+    if (track.id3) {
+      return {
+        ...cached,
+        id3: {
+          ...(cached.id3 || {}),
+          ...track.id3,
+          coverArtUrl: track.id3.coverArtUrl || cached.id3?.coverArtUrl,
+        },
+      };
+    }
+    return cached;
+  }
 
   if (track.fileSize && track.fileSize > MAX_ANALYZE_BYTES) {
     return null;
@@ -361,17 +407,46 @@ export async function analyzeTrackAudio(
   const buf = await res.arrayBuffer();
   if (buf.byteLength > MAX_ANALYZE_BYTES || signal?.aborted) return null;
 
+  // Extract ID3v1 + ID3v2 before decodeAudioData (which may detach buf)
+  const parsedId3 = parseAllId3Tags(buf);
+  const mergedId3: TrackId3Tags | undefined = parsedId3 || track.id3
+    ? {
+        ...(parsedId3 || {}),
+        ...(track.id3 || {}),
+        coverArtUrl: track.id3?.coverArtUrl || parsedId3?.coverArtUrl,
+        coverArtMime: track.id3?.coverArtMime || parsedId3?.coverArtMime,
+        rawFrames: { ...(parsedId3?.rawFrames || {}), ...(track.id3?.rawFrames || {}) },
+      }
+    : undefined;
+
+  if (mergedId3?.coverArtUrl) {
+    memoryCoverCache.set(sig, {
+      coverArtUrl: mergedId3.coverArtUrl,
+      coverArtMime: mergedId3.coverArtMime,
+    });
+  }
+
   const ctx = getDecodeContext();
   const decoded = await ctx.decodeAudioData(buf);
   if (signal?.aborted) return null;
 
+  const duration = Number.isFinite(decoded.duration) ? decoded.duration : 0;
   const gainDb = computeIntegratedGainDb(decoded);
   const waveform = computeWaveformPeaks(decoded, 96);
   const { mono, sampleRate } = mixToMonoSlice(decoded, 65);
   const bpm = estimateBpm(mono, sampleRate);
   const musicalKey = estimateMusicalKey(mono, sampleRate);
+  const fingerprint = computeAudioFingerprint(decoded);
 
-  const result: TrackAnalysisResult = { bpm, musicalKey, gainDb, waveform };
-  saveAnalysisCache(getCacheSignature(track), result);
+  const result: TrackAnalysisResult = {
+    duration,
+    bpm,
+    musicalKey,
+    gainDb,
+    waveform,
+    id3: mergedId3,
+    fingerprint,
+  };
+  saveAnalysisCache(sig, result);
   return result;
 }

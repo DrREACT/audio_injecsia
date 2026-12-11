@@ -348,6 +348,37 @@ export interface VisualizerPreset {
   isFavorite?: boolean;
 }
 
+export interface TrackId3Tags {
+  versionTag?: string;
+  title?: string;
+  artist?: string;
+  album?: string;
+  albumArtist?: string;
+  composer?: string;
+  year?: string;
+  trackNumber?: string;
+  discNumber?: string;
+  genre?: string;
+  bpm?: string;
+  initialKey?: string;
+  publisher?: string;
+  copyright?: string;
+  encodedBy?: string;
+  url?: string;
+  comment?: string;
+  lyrics?: string;
+  coverArtUrl?: string;
+  coverArtMime?: string;
+  rawFrames?: Record<string, string>;
+}
+
+export interface TrackAudioFingerprint {
+  durationRounded: number;
+  waveform64: number[];
+  energyHash: string;
+  rmsRatio: number;
+}
+
 export interface AudioTrack {
   id: string;
   title: string;
@@ -365,6 +396,9 @@ export interface AudioTrack {
   gainDb?: number;
   waveform?: number[];
   analysisStatus?: 'idle' | 'pending' | 'done' | 'error';
+  id3?: TrackId3Tags;
+  fingerprint?: TrackAudioFingerprint;
+  customOrder?: number;
 }
 
 export interface AutoCycleSettings {

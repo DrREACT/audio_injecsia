@@ -1,8 +1,13 @@
 import React, { useMemo } from 'react';
 import { AudioWaveform, RotateCcw, Volume2, VolumeX, X } from 'lucide-react';
 import { DEFAULT_MIXER_STATE } from '../audio/AudioEngine';
-import { CustomSelect } from './ui/CustomSelect';
 import { DjCrossfader } from './ui/DjCrossfader';
+import { FitSingleRow } from './ui/FitSingleRow';
+import {
+  HardwareBankSelector,
+  HardwareSwitchPad,
+  HardwareToggleGroup,
+} from './ui/HardwareToggleControl';
 import { RotaryKnob } from './ui/RotaryKnob';
 import { VerticalFader } from './ui/VerticalFader';
 import type { ChannelRoutingMode, MixerState } from '../types/visualizer';
@@ -129,18 +134,18 @@ export const MixerPanel: React.FC<MixerPanelProps> = ({
   onClose,
 }) => {
   const presetOptions = useMemo(() => {
-    const base = MIXER_PRESETS.map((p) => ({ value: p.id, label: p.name }));
+    const base = MIXER_PRESETS.map((p) => ({ value: p.id, label: p.name, badge: 'DSP' }));
     return activeMixerPresetId === 'custom'
-      ? [{ value: 'custom', label: 'Fərdi Mikşer Ayarları' }, ...base]
+      ? [{ value: 'custom', label: 'Fərdi Mikşer Ayarları', badge: 'MOD' }, ...base]
       : base;
   }, [activeMixerPresetId]);
 
   const channelOptions: { value: ChannelRoutingMode; label: string }[] = [
-    { value: 'stereo', label: 'Stereo (Standart)' },
-    { value: 'mono', label: 'Mono (L+R Cəmi)' },
-    { value: 'swap', label: 'L / R Kanalları Dəyiş' },
-    { value: 'left-only', label: 'Yalnız Sol Kanal (L)' },
-    { value: 'right-only', label: 'Yalnız Sağ Kanal (R)' },
+    { value: 'stereo', label: 'Stereo' },
+    { value: 'mono', label: 'Mono' },
+    { value: 'swap', label: 'L ↔ R' },
+    { value: 'left-only', label: 'Sol (L)' },
+    { value: 'right-only', label: 'Sağ (R)' },
   ];
 
   const isClipL = peakDbL >= -0.5;
@@ -152,48 +157,52 @@ export const MixerPanel: React.FC<MixerPanelProps> = ({
       className="h-full flex flex-col bg-[var(--bg-canvas)] overflow-y-auto p-2 sm:p-4"
     >
       <div className="max-w-[1600px] w-full mx-auto bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-3 sm:p-5 flex flex-col gap-4">
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
-          <div className="flex items-center gap-2 min-w-0">
-            <AudioWaveform className="w-4 h-4 text-[var(--accent)] shrink-0" />
-            <h2 className="text-sm sm:text-base font-bold text-[var(--text-primary)] truncate">
-              Pro Audio Mikşer & DSP Prosessoru
-            </h2>
-          </div>
+        {/* Universal Single-Row Header: [Title] ... [Mixer Preset Selector] [Sıfırla] [X] */}
+        <div className="pb-3 border-b border-[var(--border-subtle)]">
+          <FitSingleRow gapPx={8} minScale={0.2}>
+            <div className="w-full flex items-center justify-between gap-2 whitespace-nowrap">
+              <div className="flex items-center gap-2 shrink-0">
+                <AudioWaveform className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                <h2 className="text-sm sm:text-base font-bold text-[var(--text-primary)]">
+                  Pro Audio Mikşer & DSP Prosessoru
+                </h2>
+              </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <div className="w-48 sm:w-56">
-              <CustomSelect
-                ariaLabel="Mikşer preseti"
-                value={activeMixerPresetId}
-                options={presetOptions}
-                compact
-                onChange={(id) => {
-                  const found = MIXER_PRESETS.find((p) => p.id === id);
-                  if (found) onSelectMixerPreset(found.id, found.values);
-                }}
-              />
+              <div className="flex items-center gap-1.5 shrink-0">
+                <div className="w-56 shrink-0">
+                  <HardwareBankSelector
+                    ariaLabel="Mikşer preseti"
+                    bankLabel="MX BANK"
+                    value={activeMixerPresetId}
+                    options={presetOptions}
+                    onChange={(id) => {
+                      const found = MIXER_PRESETS.find((p) => p.id === id);
+                      if (found) onSelectMixerPreset(found.id, found.values);
+                    }}
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onResetMixer}
+                  title="Mikşeri sıfırla"
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] border border-[var(--accent)]/45 hover:border-[var(--accent)] transition-colors flex items-center gap-1"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Sıfırla</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Mikşeri bağla"
+                  title="Bağla"
+                  className="p-1.5 rounded-lg bg-rose-600/15 hover:bg-rose-600 text-rose-500 hover:text-white border border-rose-500/45 hover:border-rose-500 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
-
-            <button
-              type="button"
-              onClick={onResetMixer}
-              title="Mikşeri sıfırla"
-              className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] border border-[var(--accent)]/45 hover:border-[var(--accent)] transition-colors flex items-center gap-1"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Sıfırla</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Mikşeri bağla"
-              title="Bağla"
-              className="p-1.5 rounded-lg bg-rose-600/15 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/45 hover:border-rose-500 transition-colors"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+          </FitSingleRow>
         </div>
 
         {/* Live L/R Stereo VU & dBFS Peak Meters */}
@@ -384,15 +393,11 @@ export const MixerPanel: React.FC<MixerPanelProps> = ({
               onChange={(v) => onUpdateMixer({ crossfadeSec: v })}
             />
 
-            <label className="flex items-center justify-between bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 cursor-pointer">
-              <span>Temp dəyişəndə tonallığı qoru</span>
-              <input
-                type="checkbox"
-                checked={mixer.preservesPitch}
-                onChange={(e) => onUpdateMixer({ preservesPitch: e.target.checked })}
-                className="accent-[var(--accent)]"
-              />
-            </label>
+            <HardwareSwitchPad
+              active={mixer.preservesPitch}
+              label="Temp dəyişəndə tonallığı qoru"
+              onToggle={() => onUpdateMixer({ preservesPitch: !mixer.preservesPitch })}
+            />
           </div>
 
           {/* 3. DJ Sweep Filter & Sub/Clarity Enhancers */}
@@ -543,12 +548,12 @@ export const MixerPanel: React.FC<MixerPanelProps> = ({
             </div>
 
             <div>
-              <label className="block text-[var(--text-muted)] mb-1">Kanal Yönləndirməsi</label>
-              <CustomSelect
+              <div className="text-[11px] text-[var(--text-muted)] mb-1">Kanal Yönləndirməsi</div>
+              <HardwareToggleGroup<ChannelRoutingMode>
                 ariaLabel="Kanal rejimi"
                 value={mixer.channelMode}
                 options={channelOptions}
-                onChange={(v) => onUpdateMixer({ channelMode: v as ChannelRoutingMode })}
+                onChange={(v) => onUpdateMixer({ channelMode: v })}
               />
             </div>
 
@@ -572,24 +577,16 @@ export const MixerPanel: React.FC<MixerPanelProps> = ({
             />
 
             <div className="grid grid-cols-2 gap-2">
-              <label className="flex items-center justify-between bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 cursor-pointer">
-                <span>Ø Sol Faza</span>
-                <input
-                  type="checkbox"
-                  checked={mixer.invertPhaseL}
-                  onChange={(e) => onUpdateMixer({ invertPhaseL: e.target.checked })}
-                  className="accent-[var(--accent)]"
-                />
-              </label>
-              <label className="flex items-center justify-between bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 cursor-pointer">
-                <span>Ø Sağ Faza</span>
-                <input
-                  type="checkbox"
-                  checked={mixer.invertPhaseR}
-                  onChange={(e) => onUpdateMixer({ invertPhaseR: e.target.checked })}
-                  className="accent-[var(--accent)]"
-                />
-              </label>
+              <HardwareSwitchPad
+                active={mixer.invertPhaseL}
+                label="Ø Sol Faza"
+                onToggle={() => onUpdateMixer({ invertPhaseL: !mixer.invertPhaseL })}
+              />
+              <HardwareSwitchPad
+                active={mixer.invertPhaseR}
+                label="Ø Sağ Faza"
+                onToggle={() => onUpdateMixer({ invertPhaseR: !mixer.invertPhaseR })}
+              />
             </div>
           </div>
 

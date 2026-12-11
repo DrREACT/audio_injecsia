@@ -1,10 +1,10 @@
 import React, { useMemo } from 'react';
-import { RotateCcw, Square, Video } from 'lucide-react';
+import { Square, Video } from 'lucide-react';
 import {
   getSupportedVideoMimeTypes,
   VIDEO_ASPECT_RATIOS,
 } from '../video/VideoExporter';
-import { CustomSelect } from './ui/CustomSelect';
+import { HardwareBankSelector, HardwareToggleGroup } from './ui/HardwareToggleControl';
 import type { VideoAspectRatio, VideoExportSettings } from '../types/visualizer';
 
 interface VideoRecorderPanelProps {
@@ -13,16 +13,15 @@ interface VideoRecorderPanelProps {
   isRecording: boolean;
   recordSeconds: number;
   onChangeSettings: (next: VideoExportSettings) => void;
-  onResetSettings: () => void;
   onToggleRecord: () => void;
 }
 
 const BITRATE_OPTIONS = [
-  { label: '2.5 Mbps (Yüngül)', value: '2500000' },
-  { label: '5 Mbps (Standart HD)', value: '5000000' },
-  { label: '8 Mbps (Yüksək)', value: '8000000' },
-  { label: '12 Mbps (Full HD Pro)', value: '12000000' },
-  { label: '20 Mbps (Ultra)', value: '20000000' },
+  { label: '2.5 Mbps (Yüngül)', value: '2500000', badge: '2.5M' },
+  { label: '5 Mbps (Standart HD)', value: '5000000', badge: '5M' },
+  { label: '8 Mbps (Yüksək)', value: '8000000', badge: '8M' },
+  { label: '12 Mbps (Full HD Pro)', value: '12000000', badge: '12M' },
+  { label: '20 Mbps (Ultra)', value: '20000000', badge: '20M' },
 ];
 
 export const VideoRecorderPanel: React.FC<VideoRecorderPanelProps> = ({
@@ -31,7 +30,6 @@ export const VideoRecorderPanel: React.FC<VideoRecorderPanelProps> = ({
   isRecording,
   recordSeconds,
   onChangeSettings,
-  onResetSettings,
   onToggleRecord,
 }) => {
   const supportedFormats = useMemo(() => getSupportedVideoMimeTypes(), []);
@@ -41,17 +39,24 @@ export const VideoRecorderPanel: React.FC<VideoRecorderPanelProps> = ({
       {
         value: 'auto',
         label: `Avtomatik (${supportedFormats[0]?.label || 'WebM'})`,
+        badge: 'AUTO',
       },
       ...supportedFormats.map((fmt) => ({
         value: fmt.mimeType,
         label: fmt.label,
+        badge: fmt.mimeType.includes('mp4') ? 'MP4' : 'WEBM',
       })),
     ],
     [supportedFormats]
   );
 
   const aspectOptions = useMemo(
-    () => VIDEO_ASPECT_RATIOS.map((ar) => ({ value: ar.id, label: ar.label })),
+    () =>
+      VIDEO_ASPECT_RATIOS.map((ar) => ({
+        value: ar.id,
+        label: ar.label,
+        badge: ar.id === 'canvas' ? 'FIT' : ar.id,
+      })),
     []
   );
 
@@ -67,6 +72,7 @@ export const VideoRecorderPanel: React.FC<VideoRecorderPanelProps> = ({
       selectedAspectDef.resolutions.map((res) => ({
         value: `${res.width}x${res.height}`,
         label: res.label,
+        badge: `${res.width}p`,
       })),
     [selectedAspectDef]
   );
@@ -95,9 +101,9 @@ export const VideoRecorderPanel: React.FC<VideoRecorderPanelProps> = ({
   const secs = (recordSeconds % 60).toString().padStart(2, '0');
 
   return (
-    <div className="flex-1 overflow-y-auto overflow-x-hidden p-2 sm:p-3.5 space-y-2.5 sm:space-y-3.5 text-xs">
-      {/* Default Canvas Info Banner + Reset */}
-      <div className="bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-xl p-2 sm:p-3 flex flex-wrap items-center justify-between gap-2">
+    <div className="flex-1 overflow-y-auto overflow-x-hidden p-2 sm:p-3.5 space-y-2.5 sm:space-y-3 text-xs">
+      {/* Default Canvas Info Banner */}
+      <div className="bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-xl p-2.5 flex items-center justify-between gap-2">
         <div className="space-y-0.5 min-w-0">
           <div className="font-semibold text-[var(--text-primary)] truncate">
             Default Kanvas Ölçüsü
@@ -106,24 +112,14 @@ export const VideoRecorderPanel: React.FC<VideoRecorderPanelProps> = ({
             Cari ekran: <strong>{canvasSize.width} × {canvasSize.height} px</strong>
           </div>
         </div>
-
-        <button
-          type="button"
-          disabled={isRecording}
-          onClick={onResetSettings}
-          title="Video ayarlarını sıfırla"
-          className="px-2 py-1 rounded-lg font-semibold bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] border border-[var(--accent)]/45 hover:border-[var(--accent)] transition-colors flex items-center gap-1 disabled:opacity-50 shrink-0"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>Sıfırla</span>
-        </button>
       </div>
 
       {/* Format / Codec */}
       <div>
-        <label className="block text-[var(--text-muted)] mb-1">Video Formatı / Kodek</label>
-        <CustomSelect
+        <div className="text-[11px] text-[var(--text-muted)] mb-1">Video Formatı / Kodek</div>
+        <HardwareBankSelector
           ariaLabel="Video formatı və kodek"
+          bankLabel="CODEC"
           disabled={isRecording}
           value={settings.formatPreference}
           options={formatOptions}
@@ -133,9 +129,10 @@ export const VideoRecorderPanel: React.FC<VideoRecorderPanelProps> = ({
 
       {/* Aspect Ratio */}
       <div>
-        <label className="block text-[var(--text-muted)] mb-1">Aspect Ratio (Tərəf Nisbəti)</label>
-        <CustomSelect
+        <div className="text-[11px] text-[var(--text-muted)] mb-1">Aspect Ratio (Tərəf Nisbəti)</div>
+        <HardwareBankSelector
           ariaLabel="Aspect Ratio"
+          bankLabel="ASPECT"
           disabled={isRecording}
           value={settings.aspectRatio}
           options={aspectOptions}
@@ -145,14 +142,15 @@ export const VideoRecorderPanel: React.FC<VideoRecorderPanelProps> = ({
 
       {/* Dynamic Video Resolution per Aspect Ratio */}
       <div>
-        <label className="block text-[var(--text-muted)] mb-1">Video Ölçüsü (Resolution)</label>
+        <div className="text-[11px] text-[var(--text-muted)] mb-1">Video Ölçüsü (Resolution)</div>
         {settings.aspectRatio === 'canvas' ? (
           <div className="bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-2 text-[var(--text-primary)] tabular-nums truncate">
             Default Kanvas: {canvasSize.width} × {canvasSize.height} px
           </div>
         ) : (
-          <CustomSelect
+          <HardwareBankSelector
             ariaLabel="Video ölçüsü"
+            bankLabel="RES"
             disabled={isRecording}
             value={`${settings.width}x${settings.height}`}
             options={resolutionOptions}
@@ -165,31 +163,28 @@ export const VideoRecorderPanel: React.FC<VideoRecorderPanelProps> = ({
       </div>
 
       {/* FPS & Bitrate */}
-      <div className="grid grid-cols-1 min-[220px]:grid-cols-2 gap-2">
+      <div className="space-y-2.5">
         <div>
-          <label className="block text-[var(--text-muted)] mb-1">FPS (Kadr/san)</label>
-          <CustomSelect
+          <div className="text-[11px] text-[var(--text-muted)] mb-1">FPS (Kadr/san)</div>
+          <HardwareToggleGroup<24 | 30 | 60>
             ariaLabel="FPS kadr tezliyi"
-            disabled={isRecording}
-            value={String(settings.fps)}
+            value={settings.fps}
+            onChange={(v) => {
+              if (!isRecording) onChangeSettings({ ...settings, fps: v });
+            }}
             options={[
-              { value: '24', label: '24 FPS' },
-              { value: '30', label: '30 FPS' },
-              { value: '60', label: '60 FPS' },
+              { value: 24, label: '24 FPS' },
+              { value: 30, label: '30 FPS' },
+              { value: 60, label: '60 FPS' },
             ]}
-            onChange={(v) =>
-              onChangeSettings({
-                ...settings,
-                fps: Number(v) as 24 | 30 | 60,
-              })
-            }
           />
         </div>
 
         <div>
-          <label className="block text-[var(--text-muted)] mb-1">Bitrate</label>
-          <CustomSelect
+          <div className="text-[11px] text-[var(--text-muted)] mb-1">Bitrate</div>
+          <HardwareBankSelector
             ariaLabel="Video Bitrate"
+            bankLabel="BITRATE"
             disabled={isRecording}
             value={String(settings.videoBitsPerSecond)}
             options={BITRATE_OPTIONS}

@@ -12,24 +12,34 @@ import {
   getPresetBandsForCount,
   getPresetPreampForCount,
 } from './audio/eqPresets';
+import {
+  isFingerprintMatch,
+  writeId3v2ToAudioBlob,
+} from './audio/id3Tags';
 import { analyzeTrackAudio, getCachedTrackAnalysis } from './audio/trackAnalyzer';
 import {
+  getUserTrackBlobFromDb,
   loadUserFileTracksFromDb,
   removeUserFileTrackFromDb,
   saveUserFileTrackToDb,
+  updateUserFileTrackMetadataInDb,
 } from './audio/trackStorage';
 import { EqualizerPanel } from './components/EqualizerPanel';
 import { ExtrasPanel } from './components/ExtrasPanel';
 import { FixedBottomBar } from './components/FixedBottomBar';
 import { InfoModal } from './components/InfoModal';
 import {
+  DEFAULT_LIBRARY_FILTER,
   LibraryPanel,
-  type LibraryFilterPreset,
-  type LibrarySortOption,
+  type LibraryFilterState,
+  type LibrarySortDir,
+  type LibrarySortField,
   type LibraryTab,
+  type LibraryViewMode,
 } from './components/LibraryPanel';
 import { MIXER_PRESETS, MixerPanel } from './components/MixerPanel';
 import { PresetEditorPanel } from './components/PresetEditorPanel';
+import { TrackId3Modal } from './components/TrackId3Modal';
 import { VideoRecorderPanel } from './components/VideoRecorderPanel';
 import { VisualBrowserPanel, type VisualSortBy } from './components/VisualBrowserPanel';
 import { VisualDrawer } from './components/VisualDrawer';
@@ -65,6 +75,8 @@ import type {
   SynthSettings,
   ThemeMode,
   ToastMessage,
+  TrackAudioFingerprint,
+  TrackId3Tags,
   VideoExportSettings,
   VisualSubPanel,
   VisualizerPreset,
@@ -89,6 +101,76 @@ const STORAGE_FAVORITES_KEY = 'injecsia_favorite_presets_v2';
 const STORAGE_CUSTOM_EQ_KEY = 'injecsia_custom_eq_v2';
 const STORAGE_USER_URLS_KEY = 'injecsia_user_urls_v3';
 const STORAGE_APP_SETTINGS_KEY = 'injecsia_app_settings_v3';
+const STORAGE_PLAYLIST_ORDER_KEY = 'injecsia_playlist_order_v1';
+const STORAGE_DEFAULT_FINGERPRINTS_KEY = 'injecsia_default_fp_v1';
+
+interface PersistedPlaylistOrder {
+  defaultOrder: string[];
+  userOrder: string[];
+}
+
+function loadPlaylistOrder(): PersistedPlaylistOrder {
+  try {
+    const raw = localStorage.getItem(STORAGE_PLAYLIST_ORDER_KEY);
+    if (!raw) return { defaultOrder: [], userOrder: [] };
+    const parsed = JSON.parse(raw) as Partial<PersistedPlaylistOrder>;
+    return {
+      defaultOrder: Array.isArray(parsed.defaultOrder) ? parsed.defaultOrder : [],
+      userOrder: Array.isArray(parsed.userOrder) ? parsed.userOrder : [],
+    };
+  } catch {
+    return { defaultOrder: [], userOrder: [] };
+  }
+}
+
+function savePlaylistOrderFromTracks(allTracks: AudioTrack[]): void {
+  try {
+    const sortByOrder = (a: AudioTrack, b: AudioTrack) =>
+      (a.customOrder ?? a.addedAt) - (b.customOrder ?? b.addedAt);
+    const payload: PersistedPlaylistOrder = {
+      defaultOrder: allTracks
+        .filter((t) => t.sourceTab === 'default')
+        .sort(sortByOrder)
+        .map((t) => t.id),
+      userOrder: allTracks
+        .filter((t) => t.sourceTab === 'user')
+        .sort(sortByOrder)
+        .map((t) => t.id),
+    };
+    localStorage.setItem(STORAGE_PLAYLIST_ORDER_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore quota
+  }
+}
+
+function applySavedOrderToTracks(list: AudioTrack[], savedIds: string[]): AudioTrack[] {
+  const rank = new Map<string, number>();
+  savedIds.forEach((id, idx) => rank.set(id, idx));
+  let fallbackIdx = savedIds.length;
+  return list.map((t) => {
+    const found = rank.get(t.id);
+    if (found !== undefined) {
+      return { ...t, customOrder: found };
+    }
+    if (typeof t.customOrder === 'number') return t;
+    return { ...t, customOrder: fallbackIdx++ };
+  });
+}
+
+function loadStoredDefaultFingerprints(): TrackAudioFingerprint[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_DEFAULT_FINGERPRINTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as TrackAudioFingerprint[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function clampEqVal(val: number): number {
+  return Math.round(Math.max(-10, Math.min(10, val)) * 10) / 10;
+}
 
 interface DefaultAudioManifestItem {
   fileName: string;
@@ -99,7 +181,8 @@ interface DefaultAudioManifestItem {
 }
 
 function mapManifestToTracks(items: DefaultAudioManifestItem[]): AudioTrack[] {
-  return items.map((item, idx) => {
+  const savedOrder = loadPlaylistOrder().defaultOrder;
+  const raw = items.map((item, idx) => {
     const fmt = item.format || extractFormatTag(item.fileName);
     const base: AudioTrack = {
       id: `def-${item.fileName}`,
@@ -110,6 +193,7 @@ function mapManifestToTracks(items: DefaultAudioManifestItem[]): AudioTrack[] {
       sourceTab: 'default',
       origin: 'default',
       addedAt: idx + 1,
+      customOrder: idx,
       fileSize: item.fileSize,
       mimeType: fmt,
       format: fmt,
@@ -118,14 +202,18 @@ function mapManifestToTracks(items: DefaultAudioManifestItem[]): AudioTrack[] {
     return cached
       ? {
           ...base,
+          duration: cached.duration > 0 ? cached.duration : 0,
           bpm: cached.bpm,
           musicalKey: cached.musicalKey,
           gainDb: cached.gainDb,
           waveform: cached.waveform,
-          analysisStatus: 'done',
+          id3: cached.id3,
+          fingerprint: cached.fingerprint,
+          analysisStatus: 'done' as const,
         }
       : base;
   });
+  return applySavedOrderToTracks(raw, savedOrder);
 }
 
 const INITIAL_DEFAULT_TRACKS: AudioTrack[] = mapManifestToTracks(DEFAULT_AUDIO_MANIFEST);
@@ -160,9 +248,10 @@ interface PersistedAppSettings {
   videoSettings?: VideoExportSettings;
   repeatMode?: RepeatMode;
   shuffle?: boolean;
-  crossTabPlayback?: boolean;
-  librarySortBy?: LibrarySortOption;
-  libraryFilterLayout?: LibraryFilterPreset;
+  librarySortField?: LibrarySortField;
+  librarySortDir?: LibrarySortDir;
+  libraryViewMode?: LibraryViewMode;
+  libraryFilter?: LibraryFilterState;
   eqBandCount?: EqBandCount;
   activeEqPresetId?: string;
   eqGains?: number[];
@@ -616,6 +705,9 @@ export default function App() {
     initialSettings.libraryTab === 'user' ? 'user' : 'default'
   );
   const [showInfoModal, setShowInfoModal] = useState(false);
+  const [inspectingTrackId, setInspectingTrackId] = useState<string | null>(null);
+  const [visualSearch, setVisualSearch] = useState('');
+  const defaultFingerprintsRef = useRef<TrackAudioFingerprint[]>(loadStoredDefaultFingerprints());
 
   // Visualization Presets & Editor
   const [presets, setPresets] = useState<VisualizerPreset[]>(() => {
@@ -679,10 +771,13 @@ export default function App() {
   const [recordSeconds, setRecordSeconds] = useState(0);
 
   // Audio Library & Playback State
-  const [tracks, setTracks] = useState<AudioTrack[]>(() => [
-    ...INITIAL_DEFAULT_TRACKS,
-    ...loadSavedUserUrlTracks(),
-  ]);
+  const [tracks, setTracks] = useState<AudioTrack[]>(() => {
+    const userUrls = applySavedOrderToTracks(
+      loadSavedUserUrlTracks(),
+      loadPlaylistOrder().userOrder
+    );
+    return [...INITIAL_DEFAULT_TRACKS, ...userUrls];
+  });
   const [activeTrackId, setActiveTrackId] = useState<string | null>(
     INITIAL_DEFAULT_TRACKS[0]?.id ?? null
   );
@@ -709,17 +804,21 @@ export default function App() {
     () => initialSettings.repeatMode ?? 'all'
   );
   const [shuffle, setShuffle] = useState<boolean>(() => initialSettings.shuffle ?? false);
-  const [crossTabPlayback, setCrossTabPlayback] = useState<boolean>(
-    () => initialSettings.crossTabPlayback ?? false
+  const [librarySortField, setLibrarySortField] = useState<LibrarySortField>(
+    () => initialSettings.librarySortField ?? 'custom'
   );
-  const [librarySortBy, setLibrarySortBy] = useState<LibrarySortOption>(
-    () => initialSettings.librarySortBy ?? 'added'
+  const [librarySortDir, setLibrarySortDir] = useState<LibrarySortDir>(
+    () => initialSettings.librarySortDir ?? 'asc'
   );
-  const [libraryFilterLayout, setLibraryFilterLayout] = useState<LibraryFilterPreset>(
-    () => initialSettings.libraryFilterLayout ?? 'all'
+  const [libraryViewMode, setLibraryViewMode] = useState<LibraryViewMode>(
+    () => initialSettings.libraryViewMode ?? 'default'
   );
+  const [libraryFilter, setLibraryFilter] = useState<LibraryFilterState>(() => ({
+    ...DEFAULT_LIBRARY_FILTER,
+    ...(initialSettings.libraryFilter ?? {}),
+  }));
 
-  // Equalizer State (default 32 bands, 5Hz–20kHz, 72+ presets + custom)
+  // Equalizer State (default 32 bands, 5Hz–20kHz, 77+ presets + custom, range -10..+10 dB)
   const [eqBandCount, setEqBandCount] = useState<EqBandCount>(() => {
     const bc = initialSettings.eqBandCount;
     return bc === 16 || bc === 32 || bc === 64 ? bc : 32;
@@ -740,15 +839,23 @@ export default function App() {
         ? initialSettings.eqBandCount
         : 32;
     if (Array.isArray(initialSettings.eqGains) && initialSettings.eqGains.length > 0) {
-      return initialSettings.eqGains.length === targetCount
-        ? [...initialSettings.eqGains]
-        : resampleCurve(initialSettings.eqGains, targetCount);
+      const base =
+        initialSettings.eqGains.length === targetCount
+          ? [...initialSettings.eqGains]
+          : resampleCurve(initialSettings.eqGains, targetCount);
+      return base.map(clampEqVal);
     }
-    return getPresetBandsForCount(BUILTIN_EQ_PRESETS[0], targetCount);
+    return getPresetBandsForCount(BUILTIN_EQ_PRESETS[0], targetCount).map(clampEqVal);
   });
-  const [eqPreamp, setEqPreamp] = useState<number>(() => initialSettings.eqPreamp ?? 0);
-  const [eqLowGain, setEqLowGain] = useState<number>(() => initialSettings.eqLowGain ?? 0);
-  const [eqHighGain, setEqHighGain] = useState<number>(() => initialSettings.eqHighGain ?? 0);
+  const [eqPreamp, setEqPreamp] = useState<number>(() =>
+    clampEqVal(initialSettings.eqPreamp ?? 0)
+  );
+  const [eqLowGain, setEqLowGain] = useState<number>(() =>
+    clampEqVal(initialSettings.eqLowGain ?? 0)
+  );
+  const [eqHighGain, setEqHighGain] = useState<number>(() =>
+    clampEqVal(initialSettings.eqHighGain ?? 0)
+  );
   const [eqBypass, setEqBypass] = useState<boolean>(() => initialSettings.eqBypass ?? false);
 
   // Mixer & Extras State
@@ -818,15 +925,26 @@ export default function App() {
         const newFilesCount = discovered.filter((t) => !prevDefaultUrls.has(t.url)).length;
 
         setTracks((prev) => {
-          const prevDurByUrl = new Map<string, number>();
+          const prevByUrl = new Map<string, AudioTrack>();
           for (const t of prev) {
-            if (t.duration > 0) prevDurByUrl.set(t.url, t.duration);
+            prevByUrl.set(t.url, t);
           }
           const userTracks = prev.filter((t) => t.sourceTab === 'user');
-          const hydratedDefaults = discovered.map((t) => ({
-            ...t,
-            duration: prevDurByUrl.get(t.url) ?? 0,
-          }));
+          const hydratedDefaults = discovered.map((t) => {
+            const old = prevByUrl.get(t.url);
+            return {
+              ...t,
+              duration: old && old.duration > 0 ? old.duration : t.duration,
+              bpm: old?.bpm ?? t.bpm,
+              musicalKey: old?.musicalKey ?? t.musicalKey,
+              gainDb: old?.gainDb ?? t.gainDb,
+              waveform: old?.waveform ?? t.waveform,
+              id3: old?.id3 ?? t.id3,
+              fingerprint: old?.fingerprint ?? t.fingerprint,
+              customOrder: old?.customOrder ?? t.customOrder,
+              analysisStatus: old?.analysisStatus ?? t.analysisStatus,
+            };
+          });
           return [...hydratedDefaults, ...userTracks];
         });
 
@@ -930,23 +1048,30 @@ export default function App() {
     void refreshVisualPresetsFolder();
     void loadUserFileTracksFromDb().then((storedFiles) => {
       if (storedFiles.length === 0) return;
+      const savedUserOrder = loadPlaylistOrder().userOrder;
       setTracks((prev) => {
         const existingIds = new Set(prev.map((t) => t.id));
-        const uniqueStored = storedFiles
-          .filter((t) => !existingIds.has(t.id))
-          .map((t) => {
-            const cached = getCachedTrackAnalysis(t);
-            return cached
-              ? {
-                  ...t,
-                  bpm: cached.bpm,
-                  musicalKey: cached.musicalKey,
-                  gainDb: cached.gainDb,
-                  waveform: cached.waveform,
-                  analysisStatus: 'done' as const,
-                }
-              : t;
-          });
+        const uniqueStored = applySavedOrderToTracks(
+          storedFiles
+            .filter((t) => !existingIds.has(t.id))
+            .map((t) => {
+              const cached = getCachedTrackAnalysis(t);
+              return cached
+                ? {
+                    ...t,
+                    duration: t.duration > 0 ? t.duration : cached.duration,
+                    bpm: t.bpm ?? cached.bpm,
+                    musicalKey: t.musicalKey || cached.musicalKey,
+                    gainDb: t.gainDb ?? cached.gainDb,
+                    waveform: t.waveform ?? cached.waveform,
+                    id3: t.id3 ?? cached.id3,
+                    fingerprint: t.fingerprint ?? cached.fingerprint,
+                    analysisStatus: 'done' as const,
+                  }
+                : t;
+            }),
+          savedUserOrder
+        );
         return uniqueStored.length > 0 ? [...prev, ...uniqueStored] : prev;
       });
     });
@@ -1007,21 +1132,41 @@ export default function App() {
 
     void analyzeTrackAudio(nextTarget, ctrl.signal)
       .then((res) => {
+        if (res && nextTarget.sourceTab === 'default' && res.fingerprint) {
+          const exists = defaultFingerprintsRef.current.some((fp) =>
+            isFingerprintMatch(fp, res.fingerprint!)
+          );
+          if (!exists) {
+            defaultFingerprintsRef.current = [...defaultFingerprintsRef.current, res.fingerprint];
+            try {
+              localStorage.setItem(
+                STORAGE_DEFAULT_FINGERPRINTS_KEY,
+                JSON.stringify(defaultFingerprintsRef.current.slice(-200))
+              );
+            } catch {
+              // ignore storage quota
+            }
+          }
+        }
+        if (res && nextTarget.id === activeTrackId && res.duration > 0) {
+          setDuration((d) => (d > 0 ? d : res.duration));
+        }
         setTracks((prev) =>
-          prev.map((t) =>
-            t.id === nextTarget.id
-              ? res
-                ? {
-                    ...t,
-                    bpm: res.bpm,
-                    musicalKey: res.musicalKey,
-                    gainDb: res.gainDb,
-                    waveform: res.waveform,
-                    analysisStatus: 'done',
-                  }
-                : { ...t, analysisStatus: 'error' }
-              : t
-          )
+          prev.map((t) => {
+            if (t.id !== nextTarget.id) return t;
+            if (!res) return { ...t, analysisStatus: 'error' };
+            return {
+              ...t,
+              duration: t.duration > 0 ? t.duration : res.duration,
+              bpm: t.bpm ?? res.bpm,
+              musicalKey: t.musicalKey || res.musicalKey,
+              gainDb: t.gainDb ?? res.gainDb,
+              waveform: t.waveform ?? res.waveform,
+              id3: t.id3 ? { ...res.id3, ...t.id3 } : res.id3,
+              fingerprint: t.fingerprint ?? res.fingerprint,
+              analysisStatus: 'done',
+            };
+          })
         );
       })
       .catch(() => {
@@ -1060,9 +1205,10 @@ export default function App() {
       videoSettings,
       repeatMode,
       shuffle,
-      crossTabPlayback,
-      librarySortBy,
-      libraryFilterLayout,
+      librarySortField,
+      librarySortDir,
+      libraryViewMode,
+      libraryFilter,
       eqBandCount,
       activeEqPresetId,
       eqGains,
@@ -1094,9 +1240,10 @@ export default function App() {
     videoSettings,
     repeatMode,
     shuffle,
-    crossTabPlayback,
-    librarySortBy,
-    libraryFilterLayout,
+    librarySortField,
+    librarySortDir,
+    libraryViewMode,
+    libraryFilter,
     eqBandCount,
     activeEqPresetId,
     eqGains,
@@ -1229,17 +1376,46 @@ export default function App() {
     }
   }, [activeTrackId, autoCycle.enabled, autoCycle.trigger, autoCycle.order, isPlaying, advancePreset]);
 
-  // Active Track & Cross-Tab Isolation Scope
+  // Active Track & Strict Tab-Isolated Playback Scope (matching visible library sort order)
   const activeTrack = useMemo(
     () => tracks.find((t) => t.id === activeTrackId) ?? null,
     [tracks, activeTrackId]
   );
 
+  const inspectingTrack = useMemo(
+    () => (inspectingTrackId ? tracks.find((t) => t.id === inspectingTrackId) ?? null : null),
+    [tracks, inspectingTrackId]
+  );
+
   const playbackScopeTracks = useMemo(() => {
-    if (crossTabPlayback) return tracks;
     const targetTab = activeTrack?.sourceTab ?? libraryTab;
-    return tracks.filter((t) => t.sourceTab === targetTab);
-  }, [tracks, crossTabPlayback, activeTrack, libraryTab]);
+    const scoped = tracks.filter((t) => t.sourceTab === targetTab);
+    const dir = librarySortDir === 'asc' ? 1 : -1;
+    return [...scoped].sort((a, b) => {
+      switch (librarySortField) {
+        case 'name':
+          return dir * a.title.localeCompare(b.title);
+        case 'duration':
+          return dir * ((a.duration || 0) - (b.duration || 0));
+        case 'artist':
+          return dir * (a.id3?.artist || a.artist).localeCompare(b.id3?.artist || b.artist);
+        case 'album':
+          return dir * (a.id3?.album || '').localeCompare(b.id3?.album || '');
+        case 'bpm':
+          return dir * ((a.bpm || 0) - (b.bpm || 0));
+        case 'key':
+          return dir * (a.musicalKey || '').localeCompare(b.musicalKey || '');
+        case 'added':
+          return dir * (a.addedAt - b.addedAt);
+        case 'custom':
+        default: {
+          const oa = a.customOrder ?? a.addedAt;
+          const ob = b.customOrder ?? b.addedAt;
+          return dir * (oa - ob);
+        }
+      }
+    });
+  }, [tracks, activeTrack, libraryTab, librarySortField, librarySortDir]);
 
   const advanceAfterEnded = useCallback(() => {
     const el = audioElRef.current;
@@ -1259,7 +1435,7 @@ export default function App() {
       return;
     }
     const scopeIdx = playbackScopeTracks.findIndex((t) => t.id === activeTrackId);
-    if (shuffle && playbackScopeTracks.length > 1) {
+    if (shuffle && librarySortField !== 'custom' && playbackScopeTracks.length > 1) {
       let nextIdx = Math.floor(Math.random() * playbackScopeTracks.length);
       if (nextIdx === scopeIdx) nextIdx = (nextIdx + 1) % playbackScopeTracks.length;
       setActiveTrackId(playbackScopeTracks[nextIdx].id);
@@ -1272,7 +1448,15 @@ export default function App() {
     } else {
       setIsPlaying(false);
     }
-  }, [audioEngine, activeTrackId, playbackScopeTracks, repeatMode, shuffle, mixer.playbackRate]);
+  }, [
+    audioEngine,
+    activeTrackId,
+    playbackScopeTracks,
+    repeatMode,
+    shuffle,
+    librarySortField,
+    mixer.playbackRate,
+  ]);
 
   const advanceAfterEndedRef = useRef(advanceAfterEnded);
   advanceAfterEndedRef.current = advanceAfterEnded;
@@ -1591,12 +1775,12 @@ export default function App() {
     const idx = playbackScopeTracks.findIndex((t) => t.id === activeTrackId);
     const safeIdx = idx >= 0 ? idx : 0;
     const nextIdx =
-      shuffle && playbackScopeTracks.length > 1
+      shuffle && librarySortField !== 'custom' && playbackScopeTracks.length > 1
         ? (safeIdx + 1 + Math.floor(Math.random() * (playbackScopeTracks.length - 1))) %
           playbackScopeTracks.length
         : (safeIdx + 1) % playbackScopeTracks.length;
     void handlePlayTrack(playbackScopeTracks[nextIdx].id);
-  }, [playbackScopeTracks, activeTrackId, shuffle, handlePlayTrack]);
+  }, [playbackScopeTracks, activeTrackId, shuffle, librarySortField, handlePlayTrack]);
 
   // MediaSession API for screen-lock controls & OS background audio priority
   useEffect(() => {
@@ -1609,13 +1793,20 @@ export default function App() {
             ? `Sintezator (${synthSettings.bpm} BPM)`
             : audioSource === 'mic'
               ? 'Canlı Mikrofon Girişi'
-              : activeTrack?.title || 'Audio INJECSIA';
+              : activeTrack?.id3?.title || activeTrack?.title || 'Audio INJECSIA';
         const metaArtist =
-          audioSource === 'file' ? activeTrack?.artist || 'Audio INJECSIA' : 'Canlı Audio Mühərriki';
+          audioSource === 'file'
+            ? activeTrack?.id3?.artist || activeTrack?.artist || 'Audio INJECSIA'
+            : 'Canlı Audio Mühərriki';
+        const artwork =
+          audioSource === 'file' && activeTrack?.id3?.coverArtUrl
+            ? [{ src: activeTrack.id3.coverArtUrl }]
+            : undefined;
         ms.metadata = new MediaMetadata({
           title: metaTitle,
           artist: metaArtist,
-          album: 'Audio INJECSIA',
+          album: activeTrack?.id3?.album || 'Audio INJECSIA',
+          artwork,
         });
       }
       ms.playbackState = isPlaying ? 'playing' : 'paused';
@@ -1692,20 +1883,225 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [handleTogglePlay]);
 
-  const handleSetPlayNext = (trackId: string) => {
-    if (trackId === activeTrackId) return;
-    setTracks((prev) => {
-      const targetIdx = prev.findIndex((t) => t.id === trackId);
-      if (targetIdx < 0) return prev;
-      const target = prev[targetIdx];
-      const remaining = prev.filter((t) => t.id !== trackId);
-      const currIdx = remaining.findIndex((t) => t.id === activeTrackId);
-      const insertPos = currIdx >= 0 ? currIdx + 1 : 0;
-      remaining.splice(insertPos, 0, target);
-      return remaining;
+  const isDefaultTamperMatch = useCallback(
+    (track: AudioTrack): boolean => {
+      if (track.sourceTab !== 'user') return false;
+      const defaultTracks = tracksRef.current.filter((t) => t.sourceTab === 'default');
+      if (track.fingerprint) {
+        for (const def of defaultTracks) {
+          if (def.fingerprint && isFingerprintMatch(track.fingerprint, def.fingerprint)) {
+            return true;
+          }
+        }
+        for (const fp of defaultFingerprintsRef.current) {
+          if (isFingerprintMatch(track.fingerprint, fp)) {
+            return true;
+          }
+        }
+      }
+      // Secondary guard: exact fileSize + normalized title against Default catalog
+      if (track.fileSize && track.fileSize > 0) {
+        const normTitle = track.title.toLowerCase().trim();
+        for (const def of defaultTracks) {
+          if (
+            def.fileSize === track.fileSize &&
+            (normTitle === def.title.toLowerCase().trim() ||
+              Math.abs((def.duration || 0) - (track.duration || 0)) < 1.2)
+          ) {
+            return true;
+          }
+        }
+      }
+      return false;
+    },
+    []
+  );
+
+  const handleReorderTrack = useCallback(
+    (tab: LibraryTab, fromId: string, toId: string) => {
+      if (fromId === toId) return;
+      setTracks((prev) => {
+        const tabList = prev
+          .filter((t) => t.sourceTab === tab)
+          .sort((a, b) => (a.customOrder ?? a.addedAt) - (b.customOrder ?? b.addedAt));
+        const fromIdx = tabList.findIndex((t) => t.id === fromId);
+        const toIdx = tabList.findIndex((t) => t.id === toId);
+        if (fromIdx < 0 || toIdx < 0) return prev;
+        const reordered = [...tabList];
+        const [moved] = reordered.splice(fromIdx, 1);
+        reordered.splice(toIdx, 0, moved);
+        const rankMap = new Map<string, number>();
+        reordered.forEach((item, i) => rankMap.set(item.id, i));
+        const nextTracks = prev.map((t) =>
+          t.sourceTab === tab ? { ...t, customOrder: rankMap.get(t.id) ?? t.customOrder } : t
+        );
+        savePlaylistOrderFromTracks(nextTracks);
+        for (const t of nextTracks) {
+          if (t.sourceTab === 'user' && t.origin === 'file') {
+            void updateUserFileTrackMetadataInDb(t);
+          }
+        }
+        return nextTracks;
+      });
+      setLibrarySortField('custom');
+      setLibrarySortDir('asc');
+    },
+    []
+  );
+
+  const handleToggleShuffle = useCallback(() => {
+    setShuffle((prevShuffle) => {
+      const nextShuffle = !prevShuffle;
+      if (nextShuffle) {
+        setTracks((curr) => {
+          const tabList = curr.filter((t) => t.sourceTab === libraryTab);
+          if (tabList.length <= 1) return curr;
+          const shuffled = [...tabList];
+          for (let i = shuffled.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+          }
+          const rankMap = new Map<string, number>();
+          shuffled.forEach((item, idx) => rankMap.set(item.id, idx));
+          const updated = curr.map((t) =>
+            t.sourceTab === libraryTab
+              ? { ...t, customOrder: rankMap.get(t.id) ?? t.customOrder }
+              : t
+          );
+          savePlaylistOrderFromTracks(updated);
+          return updated;
+        });
+        setLibrarySortField('custom');
+        setLibrarySortDir('asc');
+        notify('Pleylist təsadüfi ardıcıllıqla qarışdırıldı.', 'info');
+      }
+      return nextShuffle;
     });
-    notify('Mahnı növbəti oxunan kimi təyin edildi.', 'info');
-  };
+  }, [libraryTab, notify]);
+
+  const handleSaveId3Tags = useCallback(
+    async (trackId: string, nextTags: TrackId3Tags): Promise<boolean> => {
+      const target = tracksRef.current.find((t) => t.id === trackId);
+      if (!target) return false;
+      if (isDefaultTamperMatch(target)) {
+        return false;
+      }
+
+      const nextTitle = nextTags.title?.trim() || target.title;
+      const nextArtist = nextTags.artist?.trim() || target.artist;
+      const nextKey = nextTags.initialKey?.trim() || target.musicalKey;
+      const parsedBpm = Number(nextTags.bpm);
+      const nextBpm = Number.isFinite(parsedBpm) && parsedBpm > 0 ? parsedBpm : target.bpm;
+
+      const updatedBase: AudioTrack = {
+        ...target,
+        title: nextTitle,
+        artist: nextArtist,
+        musicalKey: nextKey,
+        bpm: nextBpm,
+        id3: {
+          ...target.id3,
+          ...nextTags,
+          title: nextTitle,
+          artist: nextArtist,
+          versionTag: nextTags.versionTag || 'ID3v2.3',
+        },
+      };
+
+      if (target.origin === 'file') {
+        try {
+          const storedBlob = await getUserTrackBlobFromDb(trackId);
+          const sourceBlob =
+            storedBlob ?? (await fetch(target.url).then((r) => (r.ok ? r.blob() : null)));
+          let nextUrl = target.url;
+          let finalBlob = sourceBlob ?? undefined;
+          let nextSize = target.fileSize;
+
+          if (sourceBlob) {
+            const rewritten = await writeId3v2ToAudioBlob(sourceBlob, updatedBase.id3!);
+            finalBlob = rewritten;
+            nextSize = rewritten.size;
+            nextUrl = URL.createObjectURL(rewritten);
+            if (target.url.startsWith('blob:')) {
+              setTimeout(() => URL.revokeObjectURL(target.url), 3000);
+            }
+          }
+
+          const finalTrack: AudioTrack = {
+            ...updatedBase,
+            url: nextUrl,
+            fileSize: nextSize,
+          };
+          await updateUserFileTrackMetadataInDb(finalTrack, finalBlob);
+          setTracks((prev) => prev.map((t) => (t.id === trackId ? finalTrack : t)));
+          notify(`"${nextTitle}" ID3 teqləri yadda saxlanıldı.`, 'success');
+          return true;
+        } catch (err) {
+          notify(
+            err instanceof Error ? err.message : 'ID3 teqləri fayla yazıla bilmədi.',
+            'error'
+          );
+          return false;
+        }
+      }
+
+      setTracks((prev) => prev.map((t) => (t.id === trackId ? updatedBase : t)));
+      notify(`"${nextTitle}" məlumatları yeniləndi.`, 'success');
+      return true;
+    },
+    [isDefaultTamperMatch, notify]
+  );
+
+  const handleDownloadTrack = useCallback(
+    async (track: AudioTrack) => {
+      try {
+        const cleanTitle = (track.title || 'audio').replace(/[\\/:*?"<>|]+/g, '_').trim();
+        const extRaw = (track.format || track.mimeType || 'mp3')
+          .toLowerCase()
+          .replace(/^audio\//, '')
+          .replace(/[^a-z0-9]/g, '');
+        const ext = extRaw && extRaw.length <= 5 ? extRaw : 'mp3';
+        const fileName = `${cleanTitle}.${ext}`;
+
+        let downloadBlob: Blob | null = null;
+        if (track.origin === 'file') {
+          downloadBlob = await getUserTrackBlobFromDb(track.id);
+        }
+        if (!downloadBlob) {
+          const res = await fetch(track.url);
+          if (res.ok) {
+            downloadBlob = await res.blob();
+          }
+        }
+
+        if (downloadBlob) {
+          const objUrl = URL.createObjectURL(downloadBlob);
+          const a = document.createElement('a');
+          a.href = objUrl;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(objUrl), 3000);
+          notify(`Endirilir: ${fileName}`, 'success');
+          return;
+        }
+
+        const fallbackLink = document.createElement('a');
+        fallbackLink.href = track.url;
+        fallbackLink.download = fileName;
+        document.body.appendChild(fallbackLink);
+        fallbackLink.click();
+        document.body.removeChild(fallbackLink);
+      } catch (err) {
+        notify(
+          err instanceof Error ? err.message : 'Fayl endirilərkən xəta baş verdi.',
+          'error'
+        );
+      }
+    },
+    [notify]
+  );
 
   const handleRemoveTrack = (trackId: string) => {
     setTracks((prev) => {
@@ -1715,6 +2111,7 @@ export default function App() {
         void removeUserFileTrackFromDb(trackId);
       }
       const next = prev.filter((t) => t.id !== trackId);
+      savePlaylistOrderFromTracks(next);
       if (trackId === activeTrackId) {
         const sameTabNext = next.filter((t) =>
           target ? t.sourceTab === target.sourceTab : true
@@ -1744,6 +2141,10 @@ export default function App() {
       title ||
       cleanUrl.split('/').pop()?.split('?')[0]?.replace(/\.[^.]+$/, '') ||
       'URL Audio Axını';
+    const nextOrder =
+      tracksRef.current
+        .filter((t) => t.sourceTab === 'user')
+        .reduce((max, t) => Math.max(max, t.customOrder ?? 0), -1) + 1;
     const newTrack: AudioTrack = {
       id: `url-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       title: derivedName,
@@ -1753,8 +2154,13 @@ export default function App() {
       sourceTab: 'user',
       origin: 'url',
       addedAt: Date.now(),
+      customOrder: nextOrder,
     };
-    setTracks((prev) => [...prev, newTrack]);
+    setTracks((prev) => {
+      const next = [...prev, newTrack];
+      savePlaylistOrderFromTracks(next);
+      return next;
+    });
     setLibraryTab('user');
     notify(`"${derivedName}" İstifadəçi siyahısına əlavə olundu.`, 'success');
   };
@@ -1764,10 +2170,15 @@ export default function App() {
     async (fileList: FileList) => {
       const files = Array.from(fileList);
       const addedTracks: AudioTrack[] = [];
+      let nextOrder =
+        tracksRef.current
+          .filter((t) => t.sourceTab === 'user')
+          .reduce((max, t) => Math.max(max, t.customOrder ?? 0), -1) + 1;
 
       for (const file of files) {
         if (isAudioFile(file)) {
           const url = URL.createObjectURL(file);
+          const fmt = extractFormatTag(file.name);
           const newTrack: AudioTrack = {
             id: `track-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             title: file.name.replace(/\.[^.]+$/, ''),
@@ -1777,8 +2188,10 @@ export default function App() {
             sourceTab: 'user',
             origin: 'file',
             addedAt: Date.now(),
+            customOrder: nextOrder++,
             fileSize: file.size,
-            mimeType: file.type || file.name.split('.').pop()?.toUpperCase(),
+            mimeType: file.type || fmt,
+            format: fmt,
           };
           addedTracks.push(newTrack);
           void saveUserFileTrackToDb(newTrack, file);
@@ -1827,7 +2240,11 @@ export default function App() {
       }
 
       if (addedTracks.length > 0) {
-        setTracks((prev) => [...prev, ...addedTracks]);
+        setTracks((prev) => {
+          const next = [...prev, ...addedTracks];
+          savePlaylistOrderFromTracks(next);
+          return next;
+        });
         setLibraryTab('user');
         notify(`${addedTracks.length} audio fayl İstifadəçi siyahısına əlavə olundu.`, 'success');
       }
@@ -2269,36 +2686,38 @@ export default function App() {
                 activeTab={libraryTab}
                 tracks={tracks}
                 activeTrackId={activeTrackId}
-                activeWaveform={audioSource === 'file' ? activeTrack?.waveform : undefined}
-                activeWaveformSeed={activeTrack?.id || activeTitle}
-                currentTime={audioSource === 'file' ? currentTime : 0}
-                duration={audioSource === 'file' ? duration : 0}
                 shuffle={shuffle}
                 repeatMode={repeatMode}
-                crossTabPlayback={crossTabPlayback}
-                sortBy={librarySortBy}
-                filterLayout={libraryFilterLayout}
+                sortField={librarySortField}
+                sortDir={librarySortDir}
+                viewMode={libraryViewMode}
+                filterState={libraryFilter}
                 onChangeTab={setLibraryTab}
                 onPlayTrack={(id) => void handlePlayTrack(id)}
-                onSetPlayNext={handleSetPlayNext}
                 onRemoveTrack={handleRemoveTrack}
                 onAddFiles={(fl) => void handleIngestFiles(fl)}
                 onAddUrl={handleAddUrlTrack}
-                onSeek={handleSeek}
-                onToggleShuffle={() => setShuffle((s) => !s)}
+                onToggleShuffle={handleToggleShuffle}
                 onCycleRepeat={() =>
                   setRepeatMode((r) => (r === 'off' ? 'all' : r === 'all' ? 'one' : 'off'))
                 }
-                onToggleCrossTabPlayback={() => setCrossTabPlayback((v) => !v)}
-                onChangeSortBy={setLibrarySortBy}
-                onChangeFilterLayout={setLibraryFilterLayout}
+                onChangeSortField={setLibrarySortField}
+                onToggleSortDir={() =>
+                  setLibrarySortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+                }
+                onChangeViewMode={setLibraryViewMode}
+                onChangeFilterState={setLibraryFilter}
+                onReorderTrack={handleReorderTrack}
+                onOpenTrackInfo={(track) => setInspectingTrackId(track.id)}
+                onDownloadTrack={(track) => void handleDownloadTrack(track)}
                 onResetLibrarySettings={() => {
                   setShuffle(false);
                   setRepeatMode('all');
-                  setCrossTabPlayback(false);
-                  setLibrarySortBy('added');
-                  setLibraryFilterLayout('all');
-                  notify('Kitabxana sıralama və oxutma ayarları sıfırlandı.', 'info');
+                  setLibrarySortField('custom');
+                  setLibrarySortDir('asc');
+                  setLibraryViewMode('default');
+                  setLibraryFilter({ ...DEFAULT_LIBRARY_FILTER });
+                  notify('Kitabxana sıralama, filtr və oxutma ayarları sıfırlandı.', 'info');
                 }}
                 onClose={() => setActiveAudioPanel(null)}
               />
@@ -2344,6 +2763,27 @@ export default function App() {
               <VisualDrawer
                 activePanel={activeVisualPanel}
                 onSelectPanel={(p) => setActiveVisualPanel(p)}
+                searchQuery={activeVisualPanel === 'browser' ? visualSearch : undefined}
+                onChangeSearchQuery={
+                  activeVisualPanel === 'browser' ? setVisualSearch : undefined
+                }
+                searchPlaceholder="Preset və ya format axtar..."
+                onResetActivePanel={() => {
+                  if (activeVisualPanel === 'editor') {
+                    setEditorCode(activePreset.code);
+                    setApplyTrigger((n) => n + 1);
+                    notify('Preset ilkin koduna qaytarıldı.', 'info');
+                  } else if (activeVisualPanel === 'browser') {
+                    setVisualEngineFilter('all');
+                    setVisualSortBy('name-asc');
+                    setVisualSearch('');
+                    setAutoCycle({ ...DEFAULT_AUTOCYCLE_SETTINGS });
+                    notify('Vizualizasiya filtrləri və avtokeçid sıfırlandı.', 'info');
+                  } else if (activeVisualPanel === 'video') {
+                    setVideoSettings({ ...DEFAULT_VIDEO_SETTINGS });
+                    notify('Video çəkiliş ayarları sıfırlandı.', 'info');
+                  }
+                }}
                 onClose={() => setActiveVisualPanel(null)}
               >
                 {activeVisualPanel === 'editor' && (
@@ -2357,11 +2797,6 @@ export default function App() {
                     onChangeCode={setEditorCode}
                     onToggleLiveAutoApply={() => setLiveAutoApply((v) => !v)}
                     onApplyCode={() => setApplyTrigger((n) => n + 1)}
-                    onResetPreset={() => {
-                      setEditorCode(activePreset.code);
-                      setApplyTrigger((n) => n + 1);
-                      notify('Preset ilkin koduna qaytarıldı.', 'info');
-                    }}
                     onUpdateCurrentPreset={handleUpdateCurrentPreset}
                     onSaveAsNewPreset={handleSaveAsNewPreset}
                     onCreateNewPreset={handleCreateNewPreset}
@@ -2377,17 +2812,12 @@ export default function App() {
                     autoCycle={autoCycle}
                     engineFilter={visualEngineFilter}
                     sortBy={visualSortBy}
+                    searchQuery={visualSearch}
                     onChangeEngineFilter={setVisualEngineFilter}
                     onChangeSortBy={setVisualSortBy}
                     onSelectPreset={handleSelectPreset}
                     onToggleFavorite={handleToggleFavorite}
                     onUpdateAutoCycle={setAutoCycle}
-                    onResetBrowser={() => {
-                      setVisualEngineFilter('all');
-                      setVisualSortBy('name-asc');
-                      setAutoCycle({ ...DEFAULT_AUTOCYCLE_SETTINGS });
-                      notify('Vizualizasiya filtrləri və avtokeçid sıfırlandı.', 'info');
-                    }}
                   />
                 )}
 
@@ -2398,10 +2828,6 @@ export default function App() {
                     isRecording={isRecording}
                     recordSeconds={recordSeconds}
                     onChangeSettings={setVideoSettings}
-                    onResetSettings={() => {
-                      setVideoSettings({ ...DEFAULT_VIDEO_SETTINGS });
-                      notify('Video çəkiliş ayarları sıfırlandı.', 'info');
-                    }}
                     onToggleRecord={() => void handleToggleRecordVideo()}
                   />
                 )}
@@ -2441,6 +2867,15 @@ export default function App() {
       />
 
       <InfoModal open={showInfoModal} onClose={() => setShowInfoModal(false)} />
+
+      {inspectingTrack && (
+        <TrackId3Modal
+          track={inspectingTrack}
+          isDefaultTamperMatch={isDefaultTamperMatch}
+          onSaveId3Tags={handleSaveId3Tags}
+          onClose={() => setInspectingTrackId(null)}
+        />
+      )}
 
       {/* Toast Stack */}
       <div

@@ -4,8 +4,8 @@ import {
   Code2,
   Eye,
   HelpCircle,
-  Library,
   Moon,
+  Music2,
   Pause,
   Play,
   SkipBack,
@@ -15,6 +15,7 @@ import {
   Sun,
   Video,
 } from 'lucide-react';
+import { FitSingleRow } from './ui/FitSingleRow';
 import { WaveformScrubBar } from './ui/WaveformScrubBar';
 import type {
   AppSection,
@@ -60,7 +61,7 @@ const AUDIO_ITEMS: {
 }[] = [
   { id: 'eq', label: 'Ekvalazer', icon: SlidersHorizontal },
   { id: 'mixer', label: 'Mikşer', icon: AudioWaveform },
-  { id: 'library', label: 'Kitabxana', icon: Library },
+  { id: 'library', label: 'Musiqi Kitabxanası', icon: Music2 },
   { id: 'extras', label: 'Əlavə', icon: Sparkles },
 ];
 
@@ -139,8 +140,8 @@ export const FixedBottomBar: React.FC<FixedBottomBarProps> = ({
       aria-label="Birləşdirilmiş idarəetmə paneli"
       className="fixed bottom-0 left-0 right-0 z-40 w-full flex flex-col select-none bg-[var(--bg-surface)] pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(0,0,0,0.22)]"
     >
-      {/* Auxiliary Sub-Dock: Left = Track Title (auto-marquee on narrow/tight layouts) · Right = Analyzed Sound-Map Progress */}
-      <div className="w-full bg-[var(--bg-elevated)] border-t border-[var(--border-subtle)] px-1.5 sm:px-3 lg:px-5 py-1 flex flex-col min-[210px]:flex-row items-stretch min-[210px]:items-center gap-1 min-[210px]:gap-2 sm:gap-4 min-w-0">
+      {/* Strictly Single-Row Auxiliary Sub-Dock: Left = Track Title (auto-marquee) · Right = Analyzed Sound-Map Waveform Progress */}
+      <div className="w-full bg-[var(--bg-elevated)] border-t border-[var(--border-subtle)] px-1.5 sm:px-3 lg:px-5 py-1 flex flex-row flex-nowrap items-center gap-1.5 sm:gap-4 min-w-0">
         {/* Left: Track Title (Clickable to open active playlist tab) */}
         <button
           ref={titleContainerRef}
@@ -148,36 +149,36 @@ export const FixedBottomBar: React.FC<FixedBottomBarProps> = ({
           onClick={onClickTrackTitle}
           title="Pleylistdə bu mahnını aç"
           aria-label={`Oxuyan trek: ${trackTitle}. Pleylistə keçmək üçün klikləyin`}
-          className="h-6 min-[210px]:h-7 min-[210px]:w-[38%] sm:w-[34%] md:w-[36%] lg:w-[38%] min-w-0 shrink-0 overflow-hidden flex items-center text-left relative cursor-pointer rounded px-1 hover:bg-[var(--bg-surface)]/50 transition-colors"
+          className="h-6 sm:h-7 w-[36%] min-w-0 shrink-0 overflow-hidden flex items-center text-left relative cursor-pointer rounded px-1 hover:bg-[var(--bg-surface)]/50 transition-colors"
         >
           <span
             ref={titleMeasureRef}
             aria-hidden="true"
-            className="invisible absolute whitespace-nowrap text-[11px] sm:text-xs font-semibold pointer-events-none"
+            className="invisible absolute whitespace-nowrap text-[10px] sm:text-xs font-semibold pointer-events-none"
           >
             {trackTitle}
           </span>
 
           {needsMarquee ? (
             <div className="overflow-hidden w-full">
-              <div className="animate-track-marquee text-[11px] sm:text-xs font-semibold text-[var(--accent)]">
+              <div className="animate-track-marquee text-[10px] sm:text-xs font-semibold text-[var(--accent)]">
                 <span className="pr-8 whitespace-nowrap">{trackTitle}</span>
                 <span className="pr-8 whitespace-nowrap">{trackTitle}</span>
               </div>
             </div>
           ) : (
-            <span className="block truncate w-full text-[11px] sm:text-xs font-semibold text-[var(--accent)]">
+            <span className="block truncate w-full text-[10px] sm:text-xs font-semibold text-[var(--accent)]">
               {trackTitle}
             </span>
           )}
         </button>
 
         {/* Right: SoundCloud / Poweramp Analyzed Waveform Sound-Map Progress + Clocks */}
-        <div className="flex-1 min-w-0 flex items-center gap-1 sm:gap-2">
-          <span className="text-[10px] sm:text-[11px] text-[var(--text-muted)] tabular-nums shrink-0 hidden min-[240px]:inline w-7 sm:w-9 text-right">
+        <div className="flex-1 min-w-0 flex flex-row flex-nowrap items-center gap-1 sm:gap-2">
+          <span className="text-[9px] sm:text-[11px] text-[var(--text-muted)] tabular-nums shrink-0 hidden min-[220px]:inline w-7 sm:w-9 text-right">
             {formatClock(currentTime)}
           </span>
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-[36px]">
             <WaveformScrubBar
               compact
               value={duration > 0 ? currentTime : 0}
@@ -189,161 +190,165 @@ export const FixedBottomBar: React.FC<FixedBottomBarProps> = ({
               onChange={onSeek}
             />
           </div>
-          <span className="text-[10px] sm:text-[11px] text-[var(--text-muted)] tabular-nums shrink-0 hidden min-[240px]:inline w-7 sm:w-9">
+          <span className="text-[9px] sm:text-[11px] text-[var(--text-muted)] tabular-nums shrink-0 hidden min-[220px]:inline w-7 sm:w-9">
             {formatClock(duration)}
           </span>
         </div>
       </div>
 
-      {/* Main Unified Fixed Bottom Bar (Merged Brand, Section Switch, Theme, Info, Subpanels & Transport) */}
-      <div className="w-full bg-[var(--bg-surface)] border-t border-[var(--border-subtle)] px-1.5 sm:px-3 lg:px-5 py-1.5 flex flex-wrap items-center justify-between gap-1.5 sm:gap-3">
-        {/* Zone 1: Wordmark + audio/vizual Switcher + Theme + Info */}
-        <div className="flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
-          <span className="font-bold tracking-tight text-[11px] min-[240px]:text-xs sm:text-sm text-[var(--text-primary)] whitespace-nowrap truncate max-w-[115px] min-[260px]:max-w-none">
-            <span className="hidden min-[260px]:inline">Audio </span>INJECSIA
-          </span>
+      {/* Strictly Single-Row Unified Fixed Bottom Bar (Proportionally Scaled down to 150px!) */}
+      <div className="w-full bg-[var(--bg-surface)] border-t border-[var(--border-subtle)] px-1.5 sm:px-3 lg:px-5 py-1.5">
+        <FitSingleRow gapPx={8} minScale={0.2}>
+          <div className="w-full flex flex-row flex-nowrap items-center justify-between gap-2 sm:gap-3 whitespace-nowrap">
+            {/* Zone 1: Wordmark + audio/vizual Switcher + Theme + Info */}
+            <div className="flex flex-row flex-nowrap items-center gap-1.5 sm:gap-2 shrink-0">
+              <span className="font-bold tracking-tight text-xs sm:text-sm text-[var(--text-primary)] whitespace-nowrap">
+                Audio INJECSIA
+              </span>
 
-          <nav
-            aria-label="Əsas bölmələr"
-            className="flex items-center gap-0.5 bg-[var(--bg-canvas)] p-0.5 rounded-lg border border-[var(--border-subtle)] shrink-0"
-          >
-            <button
-              type="button"
-              onClick={() => onChangeSection('audio')}
-              className={`px-1.5 sm:px-2.5 py-1 rounded-md text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
-                section === 'audio'
-                  ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
+              <nav
+                aria-label="Əsas bölmələr"
+                className="flex items-center gap-0.5 bg-[var(--bg-canvas)] p-0.5 rounded-lg border border-[var(--border-subtle)] shrink-0"
+              >
+                <button
+                  type="button"
+                  onClick={() => onChangeSection('audio')}
+                  className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
+                    section === 'audio'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  audio
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onChangeSection('vizual')}
+                  className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
+                    section === 'vizual'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  vizual
+                </button>
+              </nav>
+
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                aria-label={theme === 'dark' ? 'Gündüz rejiminə keç' : 'Gecə rejiminə keç'}
+                title={theme === 'dark' ? 'Gündüz rejimi' : 'Gecə rejimi'}
+                className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] dj-led-btn shrink-0"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Moon className="w-4 h-4" aria-hidden="true" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenInfo}
+                aria-label="Məlumat və qaydalar"
+                title="Məlumat"
+                className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] dj-led-btn shrink-0"
+              >
+                <HelpCircle className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* Zone 2: Section Subpanel Toolbar Buttons */}
+            <div
+              role="toolbar"
+              aria-label={section === 'audio' ? 'Audio bölmələri' : 'Vizualizasiya bölmələri'}
+              className="flex flex-row flex-nowrap items-center gap-1 sm:gap-1.5 shrink-0"
             >
-              audio
-            </button>
+              {section === 'audio'
+                ? AUDIO_ITEMS.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeAudioPanel === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => onSelectAudioPanel(active ? null : item.id)}
+                        aria-label={item.label}
+                        aria-pressed={active}
+                        title={item.label}
+                        className={`p-1.5 sm:p-2 rounded-lg transition-colors shrink-0 dj-led-btn ${
+                          active
+                            ? 'dj-led-btn-active'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    );
+                  })
+                : VISUAL_ITEMS.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeVisualPanel === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => onSelectVisualPanel(active ? null : item.id)}
+                        aria-label={item.label}
+                        aria-pressed={active}
+                        title={item.label}
+                        className={`p-1.5 sm:p-2 rounded-lg transition-colors shrink-0 dj-led-btn ${
+                          active
+                            ? 'dj-led-btn-active'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    );
+                  })}
+            </div>
 
-            <button
-              type="button"
-              onClick={() => onChangeSection('vizual')}
-              className={`px-1.5 sm:px-2.5 py-1 rounded-md text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
-                section === 'vizual'
-                  ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              vizual
-            </button>
-          </nav>
+            {/* Zone 3: Transport Controls (Prev / Play-Pause / Next) */}
+            <div className="flex flex-row flex-nowrap items-center gap-1 sm:gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={onPrev}
+                aria-label="Əvvəlki trek"
+                title="Əvvəlki trek"
+                className="p-1.5 sm:p-2 rounded-lg text-[var(--text-primary)] dj-led-btn"
+              >
+                <SkipBack className="w-4 h-4" />
+              </button>
 
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label={theme === 'dark' ? 'Gündüz rejiminə keç' : 'Gecə rejiminə keç'}
-            title={theme === 'dark' ? 'Gündüz rejimi' : 'Gecə rejimi'}
-            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] dj-led-btn shrink-0"
-          >
-            {theme === 'dark' ? (
-              <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-            ) : (
-              <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-            )}
-          </button>
+              <button
+                type="button"
+                onClick={onTogglePlay}
+                aria-label={isPlaying ? 'Dayandır' : 'Oynat'}
+                title={isPlaying ? 'Dayandır' : 'Oynat'}
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] flex items-center justify-center transition-colors shrink-0 shadow-[0_0_12px_var(--accent-soft)]"
+              >
+                {isPlaying ? (
+                  <Pause className="w-4 h-4 fill-current" />
+                ) : (
+                  <Play className="w-4 h-4 fill-current ml-0.5" />
+                )}
+              </button>
 
-          <button
-            type="button"
-            onClick={onOpenInfo}
-            aria-label="Məlumat və qaydalar"
-            title="Məlumat"
-            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] dj-led-btn shrink-0"
-          >
-            <HelpCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-          </button>
-        </div>
-
-        {/* Zone 2: Section Subpanel Toolbar Buttons */}
-        <div
-          role="toolbar"
-          aria-label={section === 'audio' ? 'Audio bölmələri' : 'Vizualizasiya bölmələri'}
-          className="flex flex-wrap items-center gap-1 sm:gap-1.5 min-w-0"
-        >
-          {section === 'audio'
-            ? AUDIO_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const active = activeAudioPanel === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onSelectAudioPanel(active ? null : item.id)}
-                    aria-label={item.label}
-                    aria-pressed={active}
-                    title={item.label}
-                    className={`p-1.5 sm:p-2 rounded-lg transition-colors shrink-0 dj-led-btn ${
-                      active
-                        ? 'dj-led-btn-active'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-                  </button>
-                );
-              })
-            : VISUAL_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const active = activeVisualPanel === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onSelectVisualPanel(active ? null : item.id)}
-                    aria-label={item.label}
-                    aria-pressed={active}
-                    title={item.label}
-                    className={`p-1.5 sm:p-2 rounded-lg transition-colors shrink-0 dj-led-btn ${
-                      active
-                        ? 'dj-led-btn-active'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-                  </button>
-                );
-              })}
-        </div>
-
-        {/* Zone 3: Transport Controls (Prev / Play-Pause / Next) */}
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 ml-auto min-[420px]:ml-0">
-          <button
-            type="button"
-            onClick={onPrev}
-            aria-label="Əvvəlki trek"
-            title="Əvvəlki trek"
-            className="p-1.5 sm:p-2 rounded-lg text-[var(--text-primary)] dj-led-btn"
-          >
-            <SkipBack className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onTogglePlay}
-            aria-label={isPlaying ? 'Dayandır' : 'Oynat'}
-            title={isPlaying ? 'Dayandır' : 'Oynat'}
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] flex items-center justify-center transition-colors shrink-0 shadow-[0_0_12px_var(--accent-soft)]"
-          >
-            {isPlaying ? (
-              <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current" />
-            ) : (
-              <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current ml-0.5" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={onNext}
-            aria-label="Növbəti trek"
-            title="Növbəti trek"
-            className="p-1.5 sm:p-2 rounded-lg text-[var(--text-primary)] dj-led-btn"
-          >
-            <SkipForward className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-          </button>
-        </div>
+              <button
+                type="button"
+                onClick={onNext}
+                aria-label="Növbəti trek"
+                title="Növbəti trek"
+                className="p-1.5 sm:p-2 rounded-lg text-[var(--text-primary)] dj-led-btn"
+              >
+                <SkipForward className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </FitSingleRow>
       </div>
     </footer>
   );

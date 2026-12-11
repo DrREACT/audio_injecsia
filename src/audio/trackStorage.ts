@@ -1,4 +1,4 @@
-import type { AudioTrack } from '../types/visualizer';
+import type { AudioTrack, TrackAudioFingerprint, TrackId3Tags } from '../types/visualizer';
 
 const DB_NAME = 'audio_injecsia_library_v2';
 const STORE_NAME = 'user_audio_files';
@@ -12,6 +12,14 @@ interface StoredFileRecord {
   addedAt: number;
   fileSize?: number;
   mimeType?: string;
+  format?: string;
+  bpm?: number;
+  musicalKey?: string;
+  gainDb?: number;
+  waveform?: number[];
+  id3?: TrackId3Tags;
+  fingerprint?: TrackAudioFingerprint;
+  customOrder?: number;
   blob: Blob;
 }
 
@@ -47,6 +55,14 @@ export async function saveUserFileTrackToDb(track: AudioTrack, blob: Blob): Prom
         addedAt: track.addedAt,
         fileSize: track.fileSize,
         mimeType: track.mimeType,
+        format: track.format,
+        bpm: track.bpm,
+        musicalKey: track.musicalKey,
+        gainDb: track.gainDb,
+        waveform: track.waveform,
+        id3: track.id3,
+        fingerprint: track.fingerprint,
+        customOrder: track.customOrder,
         blob,
       };
       store.put(record);
@@ -56,6 +72,62 @@ export async function saveUserFileTrackToDb(track: AudioTrack, blob: Blob): Prom
     db.close();
   } catch {
     // ignore storage quota errors gracefully
+  }
+}
+
+export async function updateUserFileTrackMetadataInDb(track: AudioTrack, newBlob?: Blob): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(track.id);
+      req.onsuccess = () => {
+        const existing = req.result as StoredFileRecord | undefined;
+        if (existing) {
+          const updated: StoredFileRecord = {
+            ...existing,
+            title: track.title,
+            artist: track.artist,
+            duration: track.duration || existing.duration,
+            fileSize: newBlob ? newBlob.size : track.fileSize ?? existing.fileSize,
+            mimeType: track.mimeType ?? existing.mimeType,
+            format: track.format ?? existing.format,
+            bpm: track.bpm ?? existing.bpm,
+            musicalKey: track.musicalKey ?? existing.musicalKey,
+            gainDb: track.gainDb ?? existing.gainDb,
+            waveform: track.waveform ?? existing.waveform,
+            id3: track.id3,
+            fingerprint: track.fingerprint ?? existing.fingerprint,
+            customOrder: track.customOrder ?? existing.customOrder,
+            blob: newBlob ?? existing.blob,
+          };
+          store.put(updated);
+        }
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // ignore
+  }
+}
+
+export async function getUserTrackBlobFromDb(id: string): Promise<Blob | null> {
+  try {
+    const db = await openDb();
+    const record = await new Promise<StoredFileRecord | undefined>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(id);
+      req.onsuccess = () => resolve(req.result as StoredFileRecord | undefined);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return record?.blob ?? null;
+  } catch {
+    return null;
   }
 }
 
@@ -81,6 +153,14 @@ export async function loadUserFileTracksFromDb(): Promise<AudioTrack[]> {
       addedAt: rec.addedAt,
       fileSize: rec.fileSize,
       mimeType: rec.mimeType,
+      format: rec.format,
+      bpm: rec.bpm,
+      musicalKey: rec.musicalKey,
+      gainDb: rec.gainDb,
+      waveform: rec.waveform,
+      id3: rec.id3,
+      fingerprint: rec.fingerprint,
+      customOrder: rec.customOrder,
     }));
   } catch {
     return [];

@@ -1,10 +1,18 @@
 # Tələblər və Qəbul Meyarları (REQUIREMENTS)
 
 ## Funksional Tələblər
-1. **Həqiqi Sabit Alt Panel & İki-Zonalı Sub-Dok:** Üst panel yoxdur; `Audio INJECSIA` adı, `audio`/`vizual` keçidi, Tema, yalnız ikonlu İnfo, bölmə ikonları və transport `fixed bottom-0` paneldə yerləşir. Sub-dokda sol tərəfdə avtomatik marquee trek adı, sağ tərəfdə isə SoundCloud / Poweramp üslubunda `WaveformScrubBar` dalğa xəritəli proqress bar yerləşir.
-2. **Audio Bölməsi (`audio`):** 16/32/64-band EQ (77 preset, 3 fayl), Hardware DJ Pro Mikşer, Kitabxana (`Key/BPM/Gain` + `waveform` analizatoru, `public/audio` avtomatik aşkarlama — əl ilə yeniləmə düyməsi yoxdur) və Groove Sintezator/Mikrofon (səs qapısı və speaker monitor keçidi daxil).
-3. **Vizual Bölməsi (`vizual`), 20 Mühərrik & Başlanğıc Default:**
-   - **Başlanğıc Default:** İlk dəfə səhifəyə daxil olan istifadəçi default olaraq `INJECSIA v1.3.7` (`/visuals/milkdrop/INJECSIA_v1_3_7.milk`) vizualizasiyasını görür.
-   - **20 Mühərrik & Disk Qovluqları (`public/visuals/<engine>/`):** `MilkDrop` (`ProjectM WASM + Butterchurn`, 398), `Webvs` (8), `Wave.js` (10), `react-audio-visualize` (5), `AudioMotion-Analyzer` (4), `WaveSurfer.js` (4), `GLSL Shader` (3), `Klassik 2D` (5), `3D Spatial` (4), `JS Skript` (2), `Libvisual` (6), `GLava` (6), `VSXu` (5), `Magic Music Visuals` (5), `VSDC` (5), `Renderforest` (5), `Winamp Classic` (5), `MediaMonkey` (5), `PotPlayer` (5), `VLC` (5).
-   - **Tam Redaktə, Import/Export & Video Çək:** Bütün 21 format üzrə import/export, canlı redaktor, 20 mühərrik üzrə filtr, avtokeçid və `WebM`/`MP4` video yazılması.
-4. **Ümumi UI Qaydaları:** Layihədə `0` native `<select>` və `0` native `<input type="range">` elementi; bütün panellərdə `X` bağlama düymələri qırmızı, `Sıfırla` düymələri `--accent` rəngindədir; bütün UI `150px` enindən yuxarı responsivdir.
+1. **Təksətirli Sabit Alt Panel & 150px+ Mütənasib Miqyaslama:** Bütün bölmə başlıqları (`[Başlıq] ... [Axtarış] [Sıfırla] [X]`), alət sətirləri, sabit alt panel və köməkçi sub-dok `150px`-dən yuxarı bütün ekranlarda toqquşmasız və sürüşməsiz tək sətirdə mütənasib miqyaslanır (`FitSingleRow`). Alt paneldə kitabxana ikonu `Music2` ilə sinxronlaşdırılıb.
+2. **DJ Avadanlıq Kontrollerləri (0 Selectbox / Range / Checkbox / Native Dialoq):** EQ, Mikşer, Əlavə və Vizual bölmələrində bütün selectbox və checkbox elementləri Pioneer/Xone/Traktor üslubunda `HardwareToggleGroup`, `HardwareSwitchPad` və `HardwareBankSelector` komponentləri ilə əvəz edilib.
+3. **Ekvalazer Matrisi (Scrollsuz, `-10..+10 dB`, `0.1` addım):**
+   - `16` band: bütün ekranlarda `1×16` tək sətir.
+   - `32` band: portretdə `2×16`, landscape-də `1×32`.
+   - `64` band: portretdə `4×16`, landscape-də `2×32`.
+   - Hər band üzərində `+`, altında `-` (basılı saxladıqda davamlı artma/azalma), `RotaryKnob` çeviricilərində də `-10..+10 dB` (`0.1` addım).
+4. **Musiqi Kitabxanası, ID3 Teqləri & Akustik Mühafizə:**
+   - Başlıqda `[Musiqi Kitabxanası] ... [Saf Axtarış] [Sıfırla] [X]`; daxili dalğa barı və pleylistlərarası keçid ləğv edilib (`Default` və `İstifadəçi` tam izolyasiya).
+   - Siyahı qutusunun alt zolağında `Sırala` + tərs istiqamət oxu, `Filtr` və `Görünüş` (`Default`, `Compact`, `Card`).
+   - Siyahı altında vahid sıra: `Default`, `İstifadəçi`, `Qarışıq` (aktiv pleylisti dərhal qarışdırır), `Təkrar`, `URL`, `Musiqi`, `Qovluq`.
+   - Hər iki pleylistdə sıra nömrəsindən əvvəl `GripVertical` sürükləmə tutacağı; sağda yalnız `Endir`, `İnfo`, `Sil` (`User` üçün) və əvvəlcədən analiz edilmiş `Müddət`.
+   - Bütün treklər əvvəlcədən analiz edilir (`duration`, `ID3v1/v2` + `APIC`, `bpm`, `musicalKey`, `gainDb`, `waveform`, `fingerprint`).
+   - `TrackId3Modal`: Tam ID3 baxışı + `User` trekləri üçün redaktə (MP3 faylın özünə ID3v2.3 yazılışı, çıxışda təsdiq dialoqu); Default trekin İstifadəçi bölməsinə yüklənərək redaktə edilməsi cəhdində tam ekran müəllif hüququ xəbərdarlığı göstərilir.
+5. **Vizual Bölməsi (20 Mühərrik, 495 Preset, Default `INJECSIA v1.3.7`):** Qorunur; `VisualDrawer` vahid başlıqda axtarış + sıfırlama + qırmızı bağlama düymələrini mərkəzləşdirir.
