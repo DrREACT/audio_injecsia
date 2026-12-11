@@ -1,5 +1,16 @@
 # Dəyişikliklər Tarixçəsi (CHANGELOG)
 
+## [4.2.0] — 2026-12-10 (Sabit Alt Panel, Dalğa Xəritəli Proqress Bar, UI Rəng Standartı & Audio/Vizual Mühərrik Bərkitməsi)
+- **Həqiqi Sabit Alt Panel & Səs Xəritəsi (`FixedBottomBar.tsx`, `WaveformScrubBar.tsx`, `trackAnalyzer.ts`, `App.tsx`, `types/visualizer.ts`):**
+  - Alt panel `fixed bottom-0 left-0 right-0 z-40`, `100dvh` kök konteyner və dinamik `--bottom-bar-h` CSS dəyişəni ilə ekranın altına tam sabitləndi.
+  - Sub-dok sol (avtomatik marquee trek adı) və sağ (`WaveformScrubBar` — SoundCloud / Poweramp üslubunda 96-bin peak+RMS ikili-üzlü dalğa xəritəsi, kursor önizləməsi və klaviatura əlçatanlığı) zonalarına ayrıldı; keş versiyası `injecsia_track_analysis_v2`-yə yeniləndi.
+- **Kitabxana & Panel Düymə Yenilikləri (`LibraryPanel.tsx`, `EqualizerPanel.tsx`, `MixerPanel.tsx`, `ExtrasPanel.tsx`, `VisualDrawer.tsx`, `InfoModal.tsx`, `VisualBrowserPanel.tsx`, `VideoRecorderPanel.tsx`, `PresetEditorPanel.tsx`):**
+  - Kitabxanadan əl ilə `Yenilə` düyməsi silindi (fon avtomatik aşkarlaması qorundu).
+  - Bütün bağlama (`X`) düymələri qırmızı, bütün sıfırlama (`Sıfırla`) düymələri aktiv `--accent` rənginə keçirildi; `PresetEditorPanel` menyularına kənar klik və `Escape` bağlanması, `ExtrasPanel`-ə isə `Dinamikə Ver (Monitor)` seçimi əlavə edildi.
+- **Audio & Vizual Mühərrik Bərkitməsi (`AudioEngine.ts`, `VisualizerViewport.tsx`, `SuiteVisualEngines.ts`, `WaveSurferEngine.ts`, `GlslShaderEngine.ts`, `ScriptedCanvasEngine.ts`, `WebvsEngine.ts`, `VideoExporter.ts`):**
+  - `pitchModSplitter` node sızması aradan qaldırıldı, real `28ms` histerezisli mikrofon noise gate (`micGateGain` + `micAnalyser`) və speaker monitor izolyasiyası əlavə edildi.
+  - Hidratasiya zamanı boş kod xətası qarşısı alındı, `bar` gradienti loop xaricinə çıxarıldı, `iMouse`/`iSampleRate` uniformları və `ctx.save/restore` qorunması əlavə edildi, video çəkiliş mirror stream track-ləri düzgün dayandırıldı.
+
 ## [4.1.0] — 2026-12-10 (20 Vizualizasiya Mühərriki + 495 Preset + INJECSIA v1.3.7 Default)
 - **Başlanğıc Default Vizualizasiya (`INJECSIA_v1_3_7.milk`, `vite.config.ts`, `App.tsx`):** İlk dəfə daxil olan istifadəçi üçün `INJECSIA v1.3.7` başlanğıc preseti əlavə edildi və manifestdə `-1` prioriteti ilə birinci (`presets[0]`) təyin olundu. *(Qeyd: Əvvəlki sıxılma zamanı `nMotionVectorsX=12`-dən sonrakı sətirlər kəsildiyi üçün saxlanılmış 53 başlıq sətri + PSVERSION=2 tənlik/şaderlərlə tamamlandı.)*
 - **13 Yeni Vizualizasiya Mühərriki & `/public/visuals/<engine>/` Kolleksiyaları (`WebvsEngine.ts`, `WaveJsEngine.ts`, `ReactAudioVisualizeEngine.ts`, `SuiteVisualEngines.ts`):**

@@ -179,7 +179,7 @@ export const MixerPanel: React.FC<MixerPanelProps> = ({
               type="button"
               onClick={onResetMixer}
               title="Mikşeri sıfırla"
-              className="px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--accent)] flex items-center gap-1"
+              className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] border border-[var(--accent)]/45 hover:border-[var(--accent)] transition-colors flex items-center gap-1"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Sıfırla</span>
@@ -188,7 +188,8 @@ export const MixerPanel: React.FC<MixerPanelProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Mikşeri bağla"
-              className="p-1.5 rounded-lg bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)]"
+              title="Bağla"
+              className="p-1.5 rounded-lg bg-rose-600/15 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/45 hover:border-rose-500 transition-colors"
             >
               <X className="w-4 h-4" />
             </button>

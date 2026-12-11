@@ -106,7 +106,7 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
               type="button"
               onClick={onResetFlat}
               title="Ekvalazeri sıfırla (Flat)"
-              className="px-2 py-1 rounded-lg text-[11px] font-medium text-[var(--text-primary)] dj-led-btn flex items-center gap-1"
+              className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] border border-[var(--accent)]/45 hover:border-[var(--accent)] transition-colors flex items-center gap-1"
             >
               <RotateCcw className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">Sıfırla</span>
@@ -116,7 +116,8 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Ekvalazeri bağla"
-              className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] dj-led-btn"
+              title="Bağla"
+              className="p-1.5 rounded-lg bg-rose-600/15 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/45 hover:border-rose-500 transition-colors"
             >
               <X className="w-4 h-4" />
             </button>

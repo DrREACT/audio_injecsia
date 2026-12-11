@@ -363,6 +363,7 @@ export interface AudioTrack {
   bpm?: number;
   musicalKey?: string;
   gainDb?: number;
+  waveform?: number[];
   analysisStatus?: 'idle' | 'pending' | 'done' | 'error';
 }
 

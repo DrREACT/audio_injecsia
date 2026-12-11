@@ -174,13 +174,15 @@ export class WaveSurferEngine {
     const progress =
       this.duration > 0 ? Math.min(1, Math.max(0, this.currentTime / this.duration)) : 0;
 
-    // Subtle acoustic horizon grid
-    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, h / 2);
-    ctx.lineTo(w, h / 2);
-    ctx.stroke();
+    // Subtle acoustic horizon grid (linear modes only)
+    if (cfg.mode !== 'radial-wave') {
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
+    }
 
     const padX = Math.max(8, Math.round(w * 0.03));
     const usableW = Math.max(40, w - padX * 2);

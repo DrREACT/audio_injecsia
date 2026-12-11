@@ -121,6 +121,7 @@ function mapManifestToTracks(items: DefaultAudioManifestItem[]): AudioTrack[] {
           bpm: cached.bpm,
           musicalKey: cached.musicalKey,
           gainDb: cached.gainDb,
+          waveform: cached.waveform,
           analysisStatus: 'done',
         }
       : base;
@@ -941,6 +942,7 @@ export default function App() {
                   bpm: cached.bpm,
                   musicalKey: cached.musicalKey,
                   gainDb: cached.gainDb,
+                  waveform: cached.waveform,
                   analysisStatus: 'done' as const,
                 }
               : t;
@@ -1014,6 +1016,7 @@ export default function App() {
                     bpm: res.bpm,
                     musicalKey: res.musicalKey,
                     gainDb: res.gainDb,
+                    waveform: res.waveform,
                     analysisStatus: 'done',
                   }
                 : { ...t, analysisStatus: 'error' }
@@ -2191,12 +2194,12 @@ export default function App() {
   return (
     <div
       data-accent={dataAccent}
-      className="h-screen w-screen overflow-hidden flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+      className="h-[100dvh] w-screen overflow-hidden flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]"
     >
       <audio ref={audioElRef} preload="metadata" className="hidden" />
 
-      {/* Main Content Area Directly Above Unified Fixed Bottom Dock (Zero Overlap!) */}
-      <main className="flex-1 min-h-0 flex flex-col md:flex-row relative overflow-hidden">
+      {/* Main Content Area Directly Above Fixed Bottom Bar (Dynamic Padding Prevents Overlap!) */}
+      <main className="flex-1 min-h-0 flex flex-col md:flex-row relative overflow-hidden pb-[var(--bottom-bar-h,104px)]">
         {section === 'audio' && activeAudioPanel !== null ? (
           <div className="flex-1 min-h-0 overflow-hidden">
             {activeAudioPanel === 'eq' && (
@@ -2266,6 +2269,8 @@ export default function App() {
                 activeTab={libraryTab}
                 tracks={tracks}
                 activeTrackId={activeTrackId}
+                activeWaveform={audioSource === 'file' ? activeTrack?.waveform : undefined}
+                activeWaveformSeed={activeTrack?.id || activeTitle}
                 currentTime={audioSource === 'file' ? currentTime : 0}
                 duration={audioSource === 'file' ? duration : 0}
                 shuffle={shuffle}
@@ -2279,7 +2284,6 @@ export default function App() {
                 onRemoveTrack={handleRemoveTrack}
                 onAddFiles={(fl) => void handleIngestFiles(fl)}
                 onAddUrl={handleAddUrlTrack}
-                onRefreshDefaultFolder={() => void refreshDefaultAudioFolder(true)}
                 onSeek={handleSeek}
                 onToggleShuffle={() => setShuffle((s) => !s)}
                 onCycleRepeat={() =>
@@ -2413,6 +2417,8 @@ export default function App() {
         activeAudioPanel={activeAudioPanel}
         activeVisualPanel={activeVisualPanel}
         trackTitle={activeTitle}
+        waveform={audioSource === 'file' ? activeTrack?.waveform : undefined}
+        waveformSeed={activeTrack?.id || activeTitle}
         currentTime={audioSource === 'file' ? currentTime : 0}
         duration={audioSource === 'file' ? duration : 0}
         isPlaying={isPlaying}
@@ -2439,7 +2445,7 @@ export default function App() {
       {/* Toast Stack */}
       <div
         aria-live="polite"
-        className="fixed bottom-28 sm:bottom-24 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none max-w-[92vw]"
+        className="fixed bottom-[calc(var(--bottom-bar-h,104px)+12px)] left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none max-w-[92vw]"
       >
         {toasts.map((t) => (
           <div

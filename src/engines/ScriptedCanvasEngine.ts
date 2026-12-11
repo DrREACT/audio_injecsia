@@ -58,6 +58,7 @@ export class ScriptedCanvasEngine {
 
   public render(frame: AudioAnalysisFrame): void {
     if (!this.renderFn) return;
+    this.ctx.save();
     try {
       this.renderFn(this.ctx, frame, {
         width: this.canvas.width,
@@ -72,6 +73,8 @@ export class ScriptedCanvasEngine {
       if (this.runtimeErrorCount > 3) {
         this.renderFn = null;
       }
+    } finally {
+      this.ctx.restore();
     }
   }
 

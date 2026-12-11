@@ -20,8 +20,10 @@ function buildFragmentSource(userBody: string): string {
   const header = `#version 300 es
 precision highp float;
 uniform vec3 iResolution;
+uniform vec4 iMouse;
 uniform float iTime;
 uniform float iTimeDelta;
+uniform float iSampleRate;
 uniform float iAudioAmp;
 uniform float iBass;
 uniform float iMid;
@@ -61,8 +63,10 @@ export class GlslShaderEngine {
 
   private uniforms: {
     iResolution: WebGLUniformLocation | null;
+    iMouse: WebGLUniformLocation | null;
     iTime: WebGLUniformLocation | null;
     iTimeDelta: WebGLUniformLocation | null;
+    iSampleRate: WebGLUniformLocation | null;
     iAudioAmp: WebGLUniformLocation | null;
     iBass: WebGLUniformLocation | null;
     iMid: WebGLUniformLocation | null;
@@ -71,8 +75,10 @@ export class GlslShaderEngine {
     iChannel0: WebGLUniformLocation | null;
   } = {
     iResolution: null,
+    iMouse: null,
     iTime: null,
     iTimeDelta: null,
+    iSampleRate: null,
     iAudioAmp: null,
     iBass: null,
     iMid: null,
@@ -183,8 +189,10 @@ export class GlslShaderEngine {
 
       this.uniforms = {
         iResolution: gl.getUniformLocation(this.program, 'iResolution'),
+        iMouse: gl.getUniformLocation(this.program, 'iMouse'),
         iTime: gl.getUniformLocation(this.program, 'iTime'),
         iTimeDelta: gl.getUniformLocation(this.program, 'iTimeDelta'),
+        iSampleRate: gl.getUniformLocation(this.program, 'iSampleRate'),
         iAudioAmp: gl.getUniformLocation(this.program, 'iAudioAmp'),
         iBass: gl.getUniformLocation(this.program, 'iBass'),
         iMid: gl.getUniformLocation(this.program, 'iMid'),
@@ -199,7 +207,7 @@ export class GlslShaderEngine {
       const rawMsg = err instanceof Error ? err.message : String(err);
       const lineMatch = rawMsg.match(/ERROR:\s*\d+:(\d+)/i);
       const rawLine = lineMatch ? Number(lineMatch[1]) : undefined;
-      const adjustedLine = rawLine ? Math.max(1, rawLine - 13) : undefined;
+      const adjustedLine = rawLine ? Math.max(1, rawLine - 15) : undefined;
       return {
         ok: false,
         message: rawMsg,
@@ -249,8 +257,10 @@ export class GlslShaderEngine {
     if (this.uniforms.iResolution) {
       gl.uniform3f(this.uniforms.iResolution, this.canvas.width, this.canvas.height, 1.0);
     }
+    if (this.uniforms.iMouse) gl.uniform4f(this.uniforms.iMouse, 0, 0, 0, 0);
     if (this.uniforms.iTime) gl.uniform1f(this.uniforms.iTime, frame.elapsed);
     if (this.uniforms.iTimeDelta) gl.uniform1f(this.uniforms.iTimeDelta, frame.delta);
+    if (this.uniforms.iSampleRate) gl.uniform1f(this.uniforms.iSampleRate, frame.sampleRate || 44100);
     if (this.uniforms.iAudioAmp) gl.uniform1f(this.uniforms.iAudioAmp, frame.rms);
     if (this.uniforms.iBass) gl.uniform1f(this.uniforms.iBass, frame.bass);
     if (this.uniforms.iMid) gl.uniform1f(this.uniforms.iMid, frame.mid);

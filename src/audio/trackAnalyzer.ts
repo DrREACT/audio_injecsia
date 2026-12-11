@@ -4,9 +4,10 @@ export interface TrackAnalysisResult {
   bpm: number;
   musicalKey: string;
   gainDb: number;
+  waveform: number[];
 }
 
-const STORAGE_ANALYSIS_CACHE_KEY = 'injecsia_track_analysis_v1';
+const STORAGE_ANALYSIS_CACHE_KEY = 'injecsia_track_analysis_v2';
 const MAX_ANALYZE_BYTES = 50 * 1024 * 1024; // 50 MB guard for safe browser memory
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
@@ -63,10 +64,61 @@ export function getCachedTrackAnalysis(track: AudioTrack): TrackAnalysisResult |
   const sig = getCacheSignature(track);
   const cache = loadAnalysisCache();
   const hit = cache[sig];
-  if (hit && typeof hit.bpm === 'number' && typeof hit.musicalKey === 'string' && typeof hit.gainDb === 'number') {
+  if (
+    hit &&
+    typeof hit.bpm === 'number' &&
+    typeof hit.musicalKey === 'string' &&
+    typeof hit.gainDb === 'number' &&
+    Array.isArray(hit.waveform) &&
+    hit.waveform.length > 0
+  ) {
     return hit;
   }
   return null;
+}
+
+function computeWaveformPeaks(buffer: AudioBuffer, binCount = 96): number[] {
+  const channels = Math.max(1, buffer.numberOfChannels);
+  const totalLen = buffer.length;
+  if (totalLen <= 0) {
+    return new Array(binCount).fill(20);
+  }
+
+  const raw = new Float32Array(binCount);
+  let maxVal = 0.001;
+
+  for (let b = 0; b < binCount; b++) {
+    const start = Math.floor((b / binCount) * totalLen);
+    const end = Math.max(start + 1, Math.floor(((b + 1) / binCount) * totalLen));
+    const span = end - start;
+    const stride = Math.max(1, Math.floor(span / 48));
+
+    let peak = 0;
+    let sumSq = 0;
+    let count = 0;
+
+    for (let ch = 0; ch < channels; ch++) {
+      const data = buffer.getChannelData(ch);
+      for (let i = start; i < end; i += stride) {
+        const v = Math.abs(data[i]);
+        if (v > peak) peak = v;
+        sumSq += v * v;
+        count++;
+      }
+    }
+
+    const rms = count > 0 ? Math.sqrt(sumSq / count) : 0;
+    const combined = peak * 0.58 + rms * 0.72;
+    raw[b] = combined;
+    if (combined > maxVal) maxVal = combined;
+  }
+
+  const out: number[] = new Array(binCount);
+  for (let b = 0; b < binCount; b++) {
+    const norm = Math.pow(Math.min(1, raw[b] / maxVal), 0.85);
+    out[b] = Math.max(8, Math.min(100, Math.round(8 + norm * 92)));
+  }
+  return out;
 }
 
 function mixToMonoSlice(buffer: AudioBuffer, maxSeconds = 75): { mono: Float32Array; sampleRate: number } {
@@ -314,11 +366,12 @@ export async function analyzeTrackAudio(
   if (signal?.aborted) return null;
 
   const gainDb = computeIntegratedGainDb(decoded);
+  const waveform = computeWaveformPeaks(decoded, 96);
   const { mono, sampleRate } = mixToMonoSlice(decoded, 65);
   const bpm = estimateBpm(mono, sampleRate);
   const musicalKey = estimateMusicalKey(mono, sampleRate);
 
-  const result: TrackAnalysisResult = { bpm, musicalKey, gainDb };
+  const result: TrackAnalysisResult = { bpm, musicalKey, gainDb, waveform };
   saveAnalysisCache(getCacheSignature(track), result);
   return result;
 }

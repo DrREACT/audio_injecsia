@@ -121,7 +121,7 @@ export const VisualBrowserPanel: React.FC<VisualBrowserPanelProps> = ({
             onResetBrowser();
           }}
           title="Vizualizasiya filtrlərini və avtokeçidi sıfırla"
-          className="px-2 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent)] text-[var(--text-primary)] flex items-center gap-1 shrink-0"
+          className="px-2 py-1.5 rounded-lg font-semibold bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] border border-[var(--accent)]/45 hover:border-[var(--accent)] transition-colors flex items-center gap-1 shrink-0"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           <span className="hidden min-[210px]:inline">Sıfırla</span>

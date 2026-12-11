@@ -325,6 +325,14 @@ export class SuiteVisualEngines {
     ctx.shadowColor = this.config.primaryColor;
     ctx.shadowBlur = this.config.glow;
 
+    let barGrad: CanvasGradient | null = null;
+    if (!isSegmented) {
+      barGrad = ctx.createLinearGradient(0, h, 0, 0);
+      barGrad.addColorStop(0, this.config.primaryColor);
+      barGrad.addColorStop(0.6, this.config.secondaryColor);
+      barGrad.addColorStop(1, this.config.accentColor);
+    }
+
     for (let i = 0; i < count; i++) {
       const val = bands[i];
       const bh = Math.max(3, val * h * (this.config.mirror ? 0.4 : 0.8));
@@ -349,11 +357,7 @@ export class SuiteVisualEngines {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(x, pkY, barW, 2);
       } else {
-        const grad = ctx.createLinearGradient(0, h, 0, 0);
-        grad.addColorStop(0, this.config.primaryColor);
-        grad.addColorStop(0.6, this.config.secondaryColor);
-        grad.addColorStop(1, this.config.accentColor);
-        ctx.fillStyle = grad;
+        ctx.fillStyle = barGrad!;
         if (this.config.mirror) {
           ctx.fillRect(x, h / 2 - bh, barW, bh * 2);
         } else {

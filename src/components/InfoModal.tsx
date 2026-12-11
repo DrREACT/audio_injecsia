@@ -46,7 +46,8 @@ export const InfoModal: React.FC<InfoModalProps> = ({ open, onClose }) => {
             type="button"
             onClick={onClose}
             aria-label="Bağla"
-            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] border border-[var(--border-subtle)] transition-colors"
+            title="Bağla"
+            className="p-1.5 rounded-lg bg-rose-600/15 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/45 hover:border-rose-500 transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -59,7 +60,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({ open, onClose }) => {
             </h3>
             <ul className="space-y-1.5 text-xs">
               <li>
-                <strong className="text-[var(--accent)]">Vahid Alt Panel & Alt-Dok:</strong> Üst menyu yığışdırılaraq bütün əsas nəzarət elementləri (Audio INJECSIA, audio/vizual, Tema, İnfo, panel düymələri, pleyer) ekranın altına sabitləndi. Həmən üstündə oxunan trekin kliklənən adı və interaktiv zaman slayderi yerləşir.
+                <strong className="text-[var(--accent)]">Vahid Alt Panel & Alt-Dok:</strong> Bütün əsas nəzarət elementləri (Audio INJECSIA, audio/vizual, Tema, İnfo, panel düymələri, pleyer) ekranın altına sabitləndi. Üstündəki köməkçi paneldə solda oxunan trekin kliklənən adı (dar ekranlarda avtomatik marquee), sağda isə SoundCloud/Poweramp üslublu analiz edilmiş səs xəritəsi yerləşir.
               </li>
               <li>
                 <strong className="text-[var(--accent)]">audio (Cyan):</strong> 16/32/64-band kalibrasiyalı Ekvalazer (5Hz–20kHz, 77 preset), Pioneer/Xone DJ kontroler stili Pro Mikşer (Shift = 0.1x incə tənzimləmə), avtomatik BPM/Tonallıq/Gain təhlilli Kitabxana və Sintezator/Mikrofon daxildir.

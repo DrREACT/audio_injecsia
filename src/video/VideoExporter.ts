@@ -110,6 +110,7 @@ export class VideoExporter {
   private chunks: BlobPart[] = [];
   private mirrorCanvas: HTMLCanvasElement | null = null;
   private mirrorRaf: number | null = null;
+  private captureVideoStream: MediaStream | null = null;
   private startTimeMs = 0;
   private activeMimeType = 'video/webm';
   private activeExtension = 'webm';
@@ -165,6 +166,7 @@ export class VideoExporter {
     }
 
     const canvasStream = captureTarget.captureStream(settings.fps);
+    this.captureVideoStream = canvasStream;
     const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
     if (audioStream) {
       for (const aTrack of audioStream.getAudioTracks()) {
@@ -235,6 +237,16 @@ export class VideoExporter {
     if (this.mirrorRaf !== null) {
       cancelAnimationFrame(this.mirrorRaf);
       this.mirrorRaf = null;
+    }
+    if (this.captureVideoStream) {
+      for (const track of this.captureVideoStream.getTracks()) {
+        try {
+          track.stop();
+        } catch {
+          // ignore
+        }
+      }
+      this.captureVideoStream = null;
     }
     this.mirrorCanvas = null;
   }

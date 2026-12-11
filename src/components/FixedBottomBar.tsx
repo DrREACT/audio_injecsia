@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AudioWaveform,
   Code2,
@@ -15,7 +15,7 @@ import {
   Sun,
   Video,
 } from 'lucide-react';
-import { DjCrossfader } from './ui/DjCrossfader';
+import { WaveformScrubBar } from './ui/WaveformScrubBar';
 import type {
   AppSection,
   AudioSubPanel,
@@ -36,6 +36,8 @@ interface FixedBottomBarProps {
   activeAudioPanel: AudioSubPanel;
   activeVisualPanel: VisualSubPanel;
   trackTitle: string;
+  waveform?: number[];
+  waveformSeed?: string;
   currentTime: number;
   duration: number;
   isPlaying: boolean;
@@ -78,6 +80,8 @@ export const FixedBottomBar: React.FC<FixedBottomBarProps> = ({
   activeAudioPanel,
   activeVisualPanel,
   trackTitle,
+  waveform,
+  waveformSeed,
   currentTime,
   duration,
   isPlaying,
@@ -93,15 +97,35 @@ export const FixedBottomBar: React.FC<FixedBottomBarProps> = ({
   onNext,
 }) => {
   const [needsMarquee, setNeedsMarquee] = useState(false);
+  const footerRef = useRef<HTMLElement | null>(null);
   const titleContainerRef = useRef<HTMLButtonElement | null>(null);
   const titleMeasureRef = useRef<HTMLSpanElement | null>(null);
 
+  // Publish exact fixed bottom bar height to CSS variable --bottom-bar-h so <main> never overlaps
+  useLayoutEffect(() => {
+    const footerEl = footerRef.current;
+    if (!footerEl) return;
+    const syncHeight = () => {
+      const h = Math.ceil(footerEl.getBoundingClientRect().height);
+      if (h > 0) {
+        document.documentElement.style.setProperty('--bottom-bar-h', `${h}px`);
+      }
+    };
+    syncHeight();
+    const ro = new ResizeObserver(syncHeight);
+    ro.observe(footerEl);
+    return () => {
+      ro.disconnect();
+    };
+  }, []);
+
+  // Measure track title against available left column width — activate smooth marquee when squeezed
   useEffect(() => {
     const checkOverflow = () => {
       const box = titleContainerRef.current;
       const text = titleMeasureRef.current;
       if (!box || !text) return;
-      setNeedsMarquee(text.scrollWidth > box.clientWidth + 4);
+      setNeedsMarquee(text.scrollWidth > box.clientWidth + 2);
     };
     checkOverflow();
     const ro = new ResizeObserver(checkOverflow);
@@ -111,60 +135,61 @@ export const FixedBottomBar: React.FC<FixedBottomBarProps> = ({
 
   return (
     <footer
+      ref={footerRef}
       aria-label="Birləşdirilmiş idarəetmə paneli"
-      className="shrink-0 z-40 w-full flex flex-col select-none bg-[var(--bg-surface)]"
+      className="fixed bottom-0 left-0 right-0 z-40 w-full flex flex-col select-none bg-[var(--bg-surface)] pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(0,0,0,0.22)]"
     >
-      {/* Attached Auxiliary Sub-Dock Directly Flush On Top of Unified Bottom Bar */}
-      <div className="w-full bg-[var(--bg-elevated)] border-t border-[var(--border-subtle)] px-1.5 sm:px-4 py-1 flex flex-col gap-0.5">
-        {/* Track Title Marquee Row */}
+      {/* Auxiliary Sub-Dock: Left = Track Title (auto-marquee on narrow/tight layouts) · Right = Analyzed Sound-Map Progress */}
+      <div className="w-full bg-[var(--bg-elevated)] border-t border-[var(--border-subtle)] px-1.5 sm:px-3 lg:px-5 py-1 flex flex-col min-[210px]:flex-row items-stretch min-[210px]:items-center gap-1 min-[210px]:gap-2 sm:gap-4 min-w-0">
+        {/* Left: Track Title (Clickable to open active playlist tab) */}
         <button
           ref={titleContainerRef}
           type="button"
           onClick={onClickTrackTitle}
           title="Pleylistdə bu mahnını aç"
           aria-label={`Oxuyan trek: ${trackTitle}. Pleylistə keçmək üçün klikləyin`}
-          className="h-5 w-full overflow-hidden flex items-center text-left relative cursor-pointer"
+          className="h-6 min-[210px]:h-7 min-[210px]:w-[38%] sm:w-[34%] md:w-[36%] lg:w-[38%] min-w-0 shrink-0 overflow-hidden flex items-center text-left relative cursor-pointer rounded px-1 hover:bg-[var(--bg-surface)]/50 transition-colors"
         >
           <span
             ref={titleMeasureRef}
             aria-hidden="true"
-            className="invisible absolute whitespace-nowrap text-[11px] font-semibold pointer-events-none"
+            className="invisible absolute whitespace-nowrap text-[11px] sm:text-xs font-semibold pointer-events-none"
           >
             {trackTitle}
           </span>
 
           {needsMarquee ? (
             <div className="overflow-hidden w-full">
-              <div className="animate-track-marquee text-[11px] font-semibold text-[var(--accent)]">
-                <span className="pr-10 whitespace-nowrap">{trackTitle}</span>
-                <span className="pr-10 whitespace-nowrap">{trackTitle}</span>
+              <div className="animate-track-marquee text-[11px] sm:text-xs font-semibold text-[var(--accent)]">
+                <span className="pr-8 whitespace-nowrap">{trackTitle}</span>
+                <span className="pr-8 whitespace-nowrap">{trackTitle}</span>
               </div>
             </div>
           ) : (
-            <span className="block truncate w-full text-center sm:text-left text-[11px] font-semibold text-[var(--accent)]">
+            <span className="block truncate w-full text-[11px] sm:text-xs font-semibold text-[var(--accent)]">
               {trackTitle}
             </span>
           )}
         </button>
 
-        {/* Interactive DjCrossfader Track Progress Scrub Bar */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 w-full min-w-0">
-          <span className="text-[10px] text-[var(--text-muted)] tabular-nums shrink-0 hidden min-[180px]:inline w-7 sm:w-9 text-right">
+        {/* Right: SoundCloud / Poweramp Analyzed Waveform Sound-Map Progress + Clocks */}
+        <div className="flex-1 min-w-0 flex items-center gap-1 sm:gap-2">
+          <span className="text-[10px] sm:text-[11px] text-[var(--text-muted)] tabular-nums shrink-0 hidden min-[240px]:inline w-7 sm:w-9 text-right">
             {formatClock(currentTime)}
           </span>
           <div className="flex-1 min-w-0">
-            <DjCrossfader
+            <WaveformScrubBar
               compact
               value={duration > 0 ? currentTime : 0}
-              min={0}
-              max={duration > 0 ? duration : 100}
-              step={0.5}
+              max={duration > 0 ? duration : 0}
+              waveform={waveform}
+              seedKey={waveformSeed || trackTitle}
               disabled={duration <= 0}
-              ariaLabel="Trek vaxt irəliləyiş çubuğu"
+              ariaLabel="Səs xəritəsi irəliləyiş çubuğu"
               onChange={onSeek}
             />
           </div>
-          <span className="text-[10px] text-[var(--text-muted)] tabular-nums shrink-0 hidden min-[180px]:inline w-7 sm:w-9">
+          <span className="text-[10px] sm:text-[11px] text-[var(--text-muted)] tabular-nums shrink-0 hidden min-[240px]:inline w-7 sm:w-9">
             {formatClock(duration)}
           </span>
         </div>

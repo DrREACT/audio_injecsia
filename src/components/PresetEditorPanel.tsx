@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -122,6 +122,29 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
   const [showSaveAsPrompt, setShowSaveAsPrompt] = useState(false);
   const [newNameInput, setNewNameInput] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showNewMenu && !showSaveMenu) return;
+    const onDown = (e: MouseEvent) => {
+      if (toolbarRef.current && !toolbarRef.current.contains(e.target as Node)) {
+        setShowNewMenu(false);
+        setShowSaveMenu(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowNewMenu(false);
+        setShowSaveMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showNewMenu, showSaveMenu]);
 
   const lineCount = useMemo(() => Math.max(1, code.split('\n').length), [code]);
   const isIni = useMemo(
@@ -494,7 +517,10 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
       />
 
       {/* Action Toolbar: Upload, Download, New, Save Dropdown, Reset */}
-      <div className="px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-input)] flex flex-wrap items-center gap-1.5 shrink-0">
+      <div
+        ref={toolbarRef}
+        className="px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-input)] flex flex-wrap items-center gap-1.5 shrink-0"
+      >
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
@@ -640,7 +666,7 @@ export const PresetEditorPanel: React.FC<PresetEditorPanelProps> = ({
           type="button"
           onClick={onResetPreset}
           title="İlkin vəziyyətə qaytar"
-          className="px-2 py-1 rounded-md text-xs font-medium bg-[var(--bg-elevated)] hover:border-[var(--accent)] border border-[var(--border-subtle)] text-[var(--text-primary)] flex items-center gap-1"
+          className="px-2 py-1 rounded-md text-xs font-semibold bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] border border-[var(--accent)]/45 hover:border-[var(--accent)] transition-colors flex items-center gap-1"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           <span>Sıfırla</span>

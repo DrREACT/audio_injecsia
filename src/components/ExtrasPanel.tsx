@@ -81,7 +81,7 @@ export const ExtrasPanel: React.FC<ExtrasPanelProps> = ({
               type="button"
               onClick={onResetExtras}
               title="Sintezator və mikrofon ayarlarını sıfırla"
-              className="px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--accent)] flex items-center gap-1"
+              className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] border border-[var(--accent)]/45 hover:border-[var(--accent)] transition-colors flex items-center gap-1"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Sıfırla</span>
@@ -90,7 +90,8 @@ export const ExtrasPanel: React.FC<ExtrasPanelProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Əlavə panelini bağla"
-              className="p-1.5 rounded-lg bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)]"
+              title="Bağla"
+              className="p-1.5 rounded-lg bg-rose-600/15 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/45 hover:border-rose-500 transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -337,6 +338,21 @@ export const ExtrasPanel: React.FC<ExtrasPanelProps> = ({
                   className="accent-[var(--accent)]"
                 />
                 <span>Avto Gain (AGC)</span>
+              </label>
+
+              <label
+                title="Qulaqlıq olmadan aktiv etmək akustik əks-səda (feedback) yarada bilər"
+                className="flex items-center gap-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 cursor-pointer"
+              >
+                <input
+                  type="checkbox"
+                  checked={micSettings.monitorToSpeakers}
+                  onChange={(e) =>
+                    onUpdateMic({ ...micSettings, monitorToSpeakers: e.target.checked })
+                  }
+                  className="accent-[var(--accent)]"
+                />
+                <span>Dinamikə Ver (Monitor)</span>
               </label>
             </div>
           </div>

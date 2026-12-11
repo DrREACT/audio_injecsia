@@ -112,7 +112,7 @@ export const VideoRecorderPanel: React.FC<VideoRecorderPanelProps> = ({
           disabled={isRecording}
           onClick={onResetSettings}
           title="Video ayarlarını sıfırla"
-          className="px-2 py-1 rounded-lg dj-led-btn text-[var(--text-primary)] flex items-center gap-1 disabled:opacity-50 shrink-0"
+          className="px-2 py-1 rounded-lg font-semibold bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] border border-[var(--accent)]/45 hover:border-[var(--accent)] transition-colors flex items-center gap-1 disabled:opacity-50 shrink-0"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           <span>Sıfırla</span>

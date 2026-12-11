@@ -7,7 +7,6 @@ import {
   Link2,
   ListPlus,
   Music2,
-  RefreshCw,
   Repeat,
   Repeat1,
   RotateCcw,
@@ -22,7 +21,7 @@ import {
   normalizeFormatLabel,
 } from '../audio/audioFormats';
 import { CustomSelect } from './ui/CustomSelect';
-import { DjCrossfader } from './ui/DjCrossfader';
+import { WaveformScrubBar } from './ui/WaveformScrubBar';
 import type { AudioTrack, RepeatMode } from '../types/visualizer';
 
 export type LibraryTab = 'default' | 'user';
@@ -40,6 +39,8 @@ interface LibraryPanelProps {
   activeTab: LibraryTab;
   tracks: AudioTrack[];
   activeTrackId: string | null;
+  activeWaveform?: number[];
+  activeWaveformSeed?: string;
   currentTime: number;
   duration: number;
   shuffle: boolean;
@@ -53,7 +54,6 @@ interface LibraryPanelProps {
   onRemoveTrack: (trackId: string) => void;
   onAddFiles: (files: FileList) => void;
   onAddUrl: (url: string, title?: string) => void;
-  onRefreshDefaultFolder: () => void;
   onSeek: (time: number) => void;
   onToggleShuffle: () => void;
   onCycleRepeat: () => void;
@@ -68,6 +68,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   activeTab,
   tracks,
   activeTrackId,
+  activeWaveform,
+  activeWaveformSeed,
   currentTime,
   duration,
   shuffle,
@@ -81,7 +83,6 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   onRemoveTrack,
   onAddFiles,
   onAddUrl,
-  onRefreshDefaultFolder,
   onSeek,
   onToggleShuffle,
   onCycleRepeat,
@@ -266,7 +267,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 onResetLibrarySettings();
               }}
               title="Kitabxana ayarlarını sıfırla"
-              className="px-2 py-1 rounded-lg text-[11px] font-medium text-[var(--text-primary)] dj-led-btn flex items-center gap-1"
+              className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] border border-[var(--accent)]/45 hover:border-[var(--accent)] transition-colors flex items-center gap-1"
             >
               <RotateCcw className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">Sıfırla</span>
@@ -276,27 +277,27 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Kitabxananı bağla"
-              className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] dj-led-btn"
+              title="Bağla"
+              className="p-1.5 rounded-lg bg-rose-600/15 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/45 hover:border-rose-500 transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Scrub Bar (DJ Crossfader style — zero native range inputs) */}
+        {/* Scrub Bar (SoundCloud / Poweramp analyzed waveform sound-map) */}
         <div className="flex items-center gap-1.5 sm:gap-3 bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-2 sm:px-3 py-1.5">
           <span className="text-[10px] sm:text-xs text-[var(--text-muted)] tabular-nums w-8 sm:w-10 text-right shrink-0">
             {formatTime(currentTime)}
           </span>
           <div className="flex-1 min-w-0">
-            <DjCrossfader
-              compact
+            <WaveformScrubBar
               value={duration > 0 ? currentTime : 0}
-              min={0}
-              max={duration > 0 ? duration : 100}
-              step={0.5}
+              max={duration > 0 ? duration : 0}
+              waveform={activeWaveform}
+              seedKey={activeWaveformSeed}
               disabled={duration <= 0}
-              ariaLabel="Mahnı vaxt çubuğu"
+              ariaLabel="Mahnı səs xəritəsi çubuğu"
               onChange={onSeek}
             />
           </div>
@@ -333,18 +334,6 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1">
-            {activeTab === 'default' && (
-              <button
-                type="button"
-                onClick={onRefreshDefaultFolder}
-                title="public/audio qovluğunu yenidən skan et"
-                className="px-2 py-1.5 rounded-lg text-[11px] font-medium text-[var(--text-primary)] dj-led-btn flex items-center gap-1"
-              >
-                <RefreshCw className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                <span className="hidden min-[240px]:inline">Yenilə</span>
-              </button>
-            )}
-
             <button
               type="button"
               onClick={() => filePickerRef.current?.click()}
@@ -456,7 +445,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             <div className="p-4 sm:p-8 text-center text-xs text-[var(--text-muted)]">
               {activeTab === 'user'
                 ? 'İstifadəçi siyahısı boşdur. Yuxarıdakı düymələrlə musiqi faylı, qovluq və ya URL əlavə edin.'
-                : 'Axtarışa uyğun default trek tapılmadı. public/audio qovluğuna fayl əlavə etmisinizsə yenilə düyməsini sıxın.'}
+                : 'Axtarışa uyğun default trek tapılmadı. public/audio qovluğuna əlavə edilən audio fayllar avtomatik aşkarlanır.'}
             </div>
           ) : (
             visibleTracks.map((track, idx) => {

@@ -378,6 +378,13 @@ export const VisualizerViewport: React.FC<VisualizerViewportProps> = ({
     const code = latestCodeRef.current;
     let cancelled = false;
 
+    if (!code.trim() && preset.url) {
+      onDiagnostic({ ok: true, message: 'Preset faylı yüklənir...' });
+      return () => {
+        cancelled = true;
+      };
+    }
+
     if (preset.engine === 'milkdrop' && milkRef.current) {
       if (
         activeMilkBackend === 'butterchurn' &&

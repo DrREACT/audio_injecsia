@@ -108,7 +108,8 @@ export const VisualDrawer: React.FC<VisualDrawerProps> = ({
           type="button"
           onClick={onClose}
           aria-label="Paneli bağla"
-          className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] dj-led-btn shrink-0"
+          title="Bağla"
+          className="p-1.5 rounded-lg bg-rose-600/15 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/45 hover:border-rose-500 transition-colors shrink-0"
         >
           <X className="w-4 h-4" />
         </button>

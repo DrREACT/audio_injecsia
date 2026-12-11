@@ -112,6 +112,11 @@ export class WebvsEngine {
       },
     });
     this.main.start();
+    try {
+      this.main.notifyResize();
+    } catch {
+      // ignore initial resize error
+    }
     if (this.pendingPresetJson) {
       this.main.loadPreset(this.pendingPresetJson);
     }

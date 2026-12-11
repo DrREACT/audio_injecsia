@@ -121,6 +121,7 @@ export class AudioEngine {
   private pitchGainA: GainNode | null = null;
   private pitchGainB: GainNode | null = null;
   private pitchModSource: AudioBufferSourceNode | null = null;
+  private pitchModSplitter: ChannelSplitterNode | null = null;
   private pitchModScaleA: GainNode | null = null;
   private pitchModScaleB: GainNode | null = null;
   private pitchActive = false;
@@ -167,6 +168,11 @@ export class AudioEngine {
   private mediaElSource: MediaElementAudioSourceNode | null = null;
   private micStream: MediaStream | null = null;
   private micSource: MediaStreamAudioSourceNode | null = null;
+  private micAnalyser: AnalyserNode | null = null;
+  private micGateGain: GainNode | null = null;
+  private micGateTimer: number | null = null;
+  private micGateTimeBuf: Uint8Array<ArrayBuffer> = new Uint8Array(256);
+  private micGateOpen = true;
 
   // Web Audio decodeAudioData fallback buffer playback
   private decodedBuffer: AudioBuffer | null = null;
@@ -549,10 +555,12 @@ export class AudioEngine {
         try {
           this.pitchModSource?.stop();
           this.pitchModSource?.disconnect();
+          this.pitchModSplitter?.disconnect();
         } catch {
           // ignore
         }
         this.pitchModSource = null;
+        this.pitchModSplitter = null;
         try {
           this.pitchInputNode.disconnect();
           this.pitchDelayA.disconnect();
@@ -595,11 +603,13 @@ export class AudioEngine {
     try {
       this.pitchModSource?.stop();
       this.pitchModSource?.disconnect();
+      this.pitchModSplitter?.disconnect();
       this.pitchModScaleA.disconnect();
       this.pitchModScaleB.disconnect();
     } catch {
       // ignore
     }
+    this.pitchModSplitter = null;
 
     const cycleLen = 2048;
     const modBuf = ctx.createBuffer(4, cycleLen, ctx.sampleRate);
@@ -634,6 +644,7 @@ export class AudioEngine {
 
     src.start();
     this.pitchModSource = src;
+    this.pitchModSplitter = splitter;
   }
 
   private updateStereoMatrix(): void {
@@ -843,11 +854,7 @@ export class AudioEngine {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
 
-    this.speakerGain?.gain.setTargetAtTime(
-      this.mixer.muted ? 0 : this.mixer.masterVolume,
-      now,
-      0.015
-    );
+    this.syncSpeakerOutput(this.ctx);
     this.inputTrimNode?.gain.setTargetAtTime(this.mixer.inputTrim, now, 0.015);
     this.fileGain?.gain.setTargetAtTime(this.mixer.fileLevel, now, 0.015);
     this.synthBusGain?.gain.setTargetAtTime(this.mixer.synthLevel, now, 0.015);
@@ -952,8 +959,18 @@ export class AudioEngine {
     return this.activeSource;
   }
 
+  private syncSpeakerOutput(ctx: AudioContext): void {
+    if (!this.speakerGain) return;
+    const micFeedbackMute = this.activeSource === 'mic' && !this.micSettings.monitorToSpeakers;
+    const targetGain = this.mixer.muted || micFeedbackMute ? 0 : this.mixer.masterVolume;
+    this.speakerGain.gain.setTargetAtTime(targetGain, ctx.currentTime, 0.015);
+  }
+
   public setActiveSourceKind(kind: AudioSourceKind): void {
     this.activeSource = kind;
+    if (this.ctx) {
+      this.syncSpeakerOutput(this.ctx);
+    }
   }
 
   public async startMicrophone(settings: MicSettings): Promise<void> {
@@ -978,29 +995,92 @@ export class AudioEngine {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
     this.micStream = stream;
     this.micSource = ctx.createMediaStreamSource(stream);
+    this.micAnalyser = ctx.createAnalyser();
+    this.micAnalyser.fftSize = 256;
+    this.micGateTimeBuf = new Uint8Array(this.micAnalyser.fftSize);
+    this.micGateGain = ctx.createGain();
+    this.micGateOpen = true;
+    this.micGateGain.gain.value = 1;
+
+    this.micSource.connect(this.micAnalyser);
     if (this.micBusGain) {
       this.micBusGain.gain.setTargetAtTime(
         this.mixer.micLevel * settings.gain,
         ctx.currentTime,
         0.015
       );
-      this.micSource.connect(this.micBusGain);
+      this.micSource.connect(this.micGateGain);
+      this.micGateGain.connect(this.micBusGain);
     }
+
+    this.micGateTimer = window.setInterval(() => {
+      if (!this.ctx || !this.micAnalyser || !this.micGateGain) return;
+      const gateThresholdDb = this.micSettings.noiseGateDb;
+      if (gateThresholdDb <= -79) {
+        if (!this.micGateOpen) {
+          this.micGateOpen = true;
+          this.micGateGain.gain.setTargetAtTime(1, this.ctx.currentTime, 0.008);
+        }
+        return;
+      }
+
+      this.micAnalyser.getByteTimeDomainData(this.micGateTimeBuf);
+      let peakAmp = 0;
+      for (let i = 0; i < this.micGateTimeBuf.length; i++) {
+        const v = Math.abs((this.micGateTimeBuf[i] - 128) / 128);
+        if (v > peakAmp) peakAmp = v;
+      }
+      const levelDb = 20 * Math.log10(Math.max(1e-5, peakAmp));
+      const closeThresholdDb = gateThresholdDb - 2.5;
+
+      if (this.micGateOpen) {
+        if (levelDb < closeThresholdDb) {
+          this.micGateOpen = false;
+          this.micGateGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.065);
+        }
+      } else if (levelDb >= gateThresholdDb) {
+        this.micGateOpen = true;
+        this.micGateGain.gain.setTargetAtTime(1, this.ctx.currentTime, 0.008);
+      }
+    }, 28);
+
     this.activeSource = 'mic';
+    this.syncSpeakerOutput(ctx);
   }
 
   public updateMicSettings(settings: MicSettings): void {
     this.micSettings = { ...settings };
-    if (this.ctx && this.micBusGain) {
-      this.micBusGain.gain.setTargetAtTime(
+    if (this.ctx) {
+      this.micBusGain?.gain.setTargetAtTime(
         this.mixer.micLevel * settings.gain,
         this.ctx.currentTime,
         0.015
       );
+      this.syncSpeakerOutput(this.ctx);
     }
   }
 
   public stopMicrophone(): void {
+    if (this.micGateTimer !== null) {
+      clearInterval(this.micGateTimer);
+      this.micGateTimer = null;
+    }
+    if (this.micGateGain) {
+      try {
+        this.micGateGain.disconnect();
+      } catch {
+        // ignore
+      }
+      this.micGateGain = null;
+    }
+    if (this.micAnalyser) {
+      try {
+        this.micAnalyser.disconnect();
+      } catch {
+        // ignore
+      }
+      this.micAnalyser = null;
+    }
     if (this.micSource) {
       try {
         this.micSource.disconnect();
@@ -1014,6 +1094,12 @@ export class AudioEngine {
         track.stop();
       }
       this.micStream = null;
+    }
+    if (this.activeSource === 'mic') {
+      this.activeSource = 'file';
+      if (this.ctx) {
+        this.syncSpeakerOutput(this.ctx);
+      }
     }
   }
 
@@ -1151,6 +1237,7 @@ export class AudioEngine {
     scheduleStep();
     this.synthTimer = window.setInterval(scheduleStep, stepMs);
     this.activeSource = 'synth';
+    this.syncSpeakerOutput(ctx);
   }
 
   public updateSynthSettings(settings: SynthSettings): void {
@@ -1492,9 +1579,13 @@ export class AudioEngine {
     this.stopBufferPlayback();
     try {
       this.pitchModSource?.stop();
+      this.pitchModSource?.disconnect();
+      this.pitchModSplitter?.disconnect();
     } catch {
       // ignore
     }
+    this.pitchModSource = null;
+    this.pitchModSplitter = null;
     if (this.ctx && this.ctx.state !== 'closed') {
       void this.ctx.close();
     }
