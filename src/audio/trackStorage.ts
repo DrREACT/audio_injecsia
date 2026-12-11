@@ -2,7 +2,14 @@ import type { AudioTrack, TrackAudioFingerprint, TrackId3Tags } from '../types/v
 
 const DB_NAME = 'audio_injecsia_library_v2';
 const STORE_NAME = 'user_audio_files';
-const DB_VERSION = 1;
+const COVER_STORE_NAME = 'track_covers';
+const DB_VERSION = 2;
+
+export interface CachedCoverRecord {
+  sig: string;
+  coverArtUrl: string;
+  coverArtMime?: string;
+}
 
 interface StoredFileRecord {
   id: string;
@@ -35,10 +42,50 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME, { keyPath: 'id' });
       }
+      if (!db.objectStoreNames.contains(COVER_STORE_NAME)) {
+        db.createObjectStore(COVER_STORE_NAME, { keyPath: 'sig' });
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error('IndexedDB açılmadı'));
   });
+}
+
+export async function saveCachedCoverToDb(
+  sig: string,
+  coverArtUrl: string,
+  coverArtMime?: string
+): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(COVER_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(COVER_STORE_NAME);
+      store.put({ sig, coverArtUrl, coverArtMime } satisfies CachedCoverRecord);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // ignore quota
+  }
+}
+
+export async function loadAllCachedCoversFromDb(): Promise<CachedCoverRecord[]> {
+  try {
+    const db = await openDb();
+    const rows = await new Promise<CachedCoverRecord[]>((resolve, reject) => {
+      const tx = db.transaction(COVER_STORE_NAME, 'readonly');
+      const store = tx.objectStore(COVER_STORE_NAME);
+      const req = store.getAll();
+      req.onsuccess = () => resolve((req.result as CachedCoverRecord[]) || []);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return rows;
+  } catch {
+    return [];
+  }
 }
 
 export async function saveUserFileTrackToDb(track: AudioTrack, blob: Blob): Promise<void> {

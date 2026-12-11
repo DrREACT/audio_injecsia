@@ -500,6 +500,115 @@ interface ScannedAudioEntry {
   url: string;
   fileSize: number;
   format: string;
+  trackNumber?: number;
+}
+
+function parseTrackInt(raw: string): number | undefined {
+  const m = /^\s*(\d+)/.exec(raw);
+  if (!m) return undefined;
+  const n = parseInt(m[1], 10);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+function decodeId3TextSimple(buf: Buffer, encoding: number): string {
+  if (buf.length === 0) return '';
+  if (encoding === 1) {
+    if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
+      return buf.subarray(2).toString('utf16le').replace(/\0+$/g, '').trim();
+    }
+    return buf.toString('utf16le').replace(/\0+$/g, '').trim();
+  }
+  if (encoding === 2) {
+    const swapped = Buffer.allocUnsafe(buf.length - (buf.length % 2));
+    for (let i = 0; i + 1 < buf.length; i += 2) {
+      swapped[i] = buf[i + 1];
+      swapped[i + 1] = buf[i];
+    }
+    return swapped.toString('utf16le').replace(/\0+$/g, '').trim();
+  }
+  if (encoding === 3) {
+    return buf.toString('utf8').replace(/\0+$/g, '').trim();
+  }
+  return buf.toString('latin1').replace(/\0+$/g, '').trim();
+}
+
+function readFastId3TrackNumber(filePath: string, fileSize: number): number | undefined {
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(filePath, 'r');
+    const hdr = Buffer.alloc(10);
+    if (fs.readSync(fd, hdr, 0, 10, 0) === 10 && hdr[0] === 0x49 && hdr[1] === 0x44 && hdr[2] === 0x33) {
+      const major = hdr[3];
+      const flags = hdr[5];
+      const tagSize =
+        ((hdr[6] & 0x7f) << 21) | ((hdr[7] & 0x7f) << 14) | ((hdr[8] & 0x7f) << 7) | (hdr[9] & 0x7f);
+      const readLen = Math.min(fileSize, Math.min(tagSize + 10, 6 * 1024 * 1024));
+      if (readLen > 10) {
+        const buf = Buffer.alloc(readLen);
+        const bytesRead = fs.readSync(fd, buf, 0, readLen, 0);
+        let pos = 10;
+        if ((flags & 0x40) !== 0 && pos + 4 <= bytesRead) {
+          const extSize =
+            major === 4
+              ? ((buf[pos] & 0x7f) << 21) | ((buf[pos + 1] & 0x7f) << 14) | ((buf[pos + 2] & 0x7f) << 7) | (buf[pos + 3] & 0x7f)
+              : buf.readUInt32BE(pos);
+          pos += major === 4 ? extSize : extSize + 4;
+        }
+        while (pos < bytesRead) {
+          if (buf[pos] === 0) break;
+          let frameId = '';
+          let frameSize = 0;
+          let headerLen = 10;
+          if (major === 2) {
+            if (pos + 6 > bytesRead) break;
+            frameId = buf.toString('ascii', pos, pos + 3);
+            frameSize = (buf[pos + 3] << 16) + (buf[pos + 4] << 8) + buf[pos + 5];
+            headerLen = 6;
+          } else {
+            if (pos + 10 > bytesRead) break;
+            frameId = buf.toString('ascii', pos, pos + 4);
+            frameSize =
+              major === 4
+                ? ((buf[pos + 4] & 0x7f) << 21) |
+                  ((buf[pos + 5] & 0x7f) << 14) |
+                  ((buf[pos + 6] & 0x7f) << 7) |
+                  (buf[pos + 7] & 0x7f)
+                : buf.readUInt32BE(pos + 4);
+          }
+          if (!/^[A-Z0-9]{3,4}$/.test(frameId) || frameSize <= 0 || pos + headerLen + frameSize > bytesRead) {
+            break;
+          }
+          if (frameId === 'TRCK' || frameId === 'TRK') {
+            const payload = buf.subarray(pos + headerLen, pos + headerLen + frameSize);
+            if (payload.length > 1) {
+              const num = parseTrackInt(decodeId3TextSimple(payload.subarray(1), payload[0]));
+              if (num !== undefined) return num;
+            }
+          }
+          pos += headerLen + frameSize;
+        }
+      }
+    }
+    if (fileSize >= 128) {
+      const tail = Buffer.alloc(128);
+      if (fs.readSync(fd, tail, 0, 128, fileSize - 128) === 128) {
+        if (tail[0] === 0x54 && tail[1] === 0x41 && tail[2] === 0x47 && tail[125] === 0 && tail[126] !== 0) {
+          return tail[126];
+        }
+      }
+    }
+  } catch {
+    // ignore read error
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // ignore
+      }
+    }
+  }
+  return undefined;
 }
 
 function scanPublicAudioDir(rootDir: string): ScannedAudioEntry[] {
@@ -533,18 +642,25 @@ function scanPublicAudioDir(rootDir: string): ScannedAudioEntry[] {
           .replace(/[_]+/g, ' ')
           .replace(/\s+/g, ' ')
           .trim();
+        const trackNumber = readFastId3TrackNumber(full, stat.size);
         results.push({
           fileName: rel,
           title: cleanTitle || entry.name,
           url: `/audio/${rel.split('/').map(encodeURIComponent).join('/')}`,
           fileSize: stat.size,
           format: ext ? ext.slice(1).toUpperCase() : 'AUDIO',
+          trackNumber,
         });
       }
     }
   };
   walk(rootDir, '');
-  results.sort((a, b) => a.title.localeCompare(b.title));
+  results.sort((a, b) => {
+    const na = a.trackNumber ?? 999999;
+    const nb = b.trackNumber ?? 999999;
+    if (na !== nb) return na - nb;
+    return a.title.localeCompare(b.title);
+  });
   return results;
 }
 

@@ -36,10 +36,10 @@ export const InfoModal: React.FC<InfoModalProps> = ({ open, onClose }) => {
               id="info-modal-title"
               className="text-lg sm:text-xl font-bold text-[var(--text-primary)]"
             >
-              Audio INJECSIA — Bələdçi və İmkanlar
+              Audio INJECSIA
             </h2>
             <p className="text-xs text-[var(--text-muted)] mt-1">
-              20 vizualizasiya mühərriki · 16/32/64-band kalibrasiyalı EQ (77 preset) · Pro DJ DSP Mikşer · Video İxrac Studiyası
+              Musiqi dinləmə, səs tənzimləmə, real-vaxt vizualizasiya və video ixrac studiyası
             </p>
           </div>
           <button
@@ -55,51 +55,81 @@ export const InfoModal: React.FC<InfoModalProps> = ({ open, onClose }) => {
 
         <div className="space-y-5 text-sm leading-relaxed">
           <section>
-            <h3 className="font-bold text-[var(--text-primary)] mb-2">
-              1. Bölmələr, Vahid Alt Panel və DJ Kontroler İdarəsi
+            <h3 className="font-bold text-[var(--text-primary)] mb-1.5">
+              Proyektin Təyinatı və Məqsədi
             </h3>
-            <ul className="space-y-1.5 text-xs">
+            <p className="text-xs leading-relaxed">
+              <strong className="text-[var(--text-primary)]">Audio INJECSIA</strong> — musiqini yüksək
+              səs keyfiyyəti ilə dinləmək, DJ üslublu Ekvalazer və Mikşer vasitəsilə səsi canlı
+              tənzimləmək, eyni zamanda musiqi ritminə uyğun müxtəlif vizualizasiyalar izləyib
+              video kimi yazmaq üçün hazırlanmış vahid audio-vizual studiyadır.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="font-bold text-[var(--text-primary)] mb-1.5">
+              Əsas İmkanlar
+            </h3>
+            <ul className="space-y-1.5 text-xs list-disc pl-4">
               <li>
-                <strong className="text-[var(--accent)]">Vahid Alt Panel & Alt-Dok:</strong> Bütün əsas nəzarət elementləri (Audio INJECSIA, audio/vizual, Tema, İnfo, panel düymələri, pleyer) ekranın altına sabitləndi. Üstündəki köməkçi paneldə solda oxunan trekin kliklənən adı (dar ekranlarda avtomatik marquee), sağda isə SoundCloud/Poweramp üslublu analiz edilmiş səs xəritəsi yerləşir.
+                <strong className="text-[var(--text-primary)]">Ekvalazer:</strong> 16, 32 və 64
+                zolaq (5Hz–20kHz) rejimləri, Preamp / Alçaq / Yüksək tezlik fırlanan tənzimləyiciləri,
+                77+ hazır preset və fərdi preset yaddaşı.
               </li>
               <li>
-                <strong className="text-[var(--accent)]">audio (Cyan):</strong> 16/32/64-band kalibrasiyalı Ekvalazer (5Hz–20kHz, 77 preset), Pioneer/Xone DJ kontroler stili Pro Mikşer (Shift = 0.1x incə tənzimləmə), avtomatik BPM/Tonallıq/Gain təhlilli Kitabxana və Sintezator/Mikrofon daxildir.
+                <strong className="text-[var(--text-primary)]">Pro Mikşer:</strong> Master, Fayl,
+                Sintezator və Mikrofon faderləri, Temp və Tonallıq (Pitch), DJ LPF/HPF filtri,
+                3-Band İzolyator, Stereo Genişlik, Kompressor, Limiter, Reverb və Delay effektləri.
               </li>
               <li>
-                <strong className="text-[var(--accent)]">vizual (Emerald):</strong> Redaktor, 20 mühərrikli Vizualizasiya siyahısı (avtomatik qovluq aşkarlama, başlanğıcda default olaraq <strong>INJECSIA v1.3.7</strong>) və Video Çək panelləri açılır. Kanvasın sağ aşağı küncündə REC, Ekran şəkli, HUD gizlətmə və Tam Ekran düymələri yerləşir.
+                <strong className="text-[var(--text-primary)]">Musiqi Kitabxanası:</strong> Default və
+                İstifadəçi pleylistləri, fayl/qovluq və URL əlavə etmə, sürükləyərək sıralama, ID3
+                teq redaktoru, BPM/Tonallıq/Gain təhlili və 3 görünüş rejimi (Default, Kompakt, Kart).
               </li>
               <li>
-                <strong className="text-[#f97316]">REC Aktiv (Narıncı):</strong> Video yazılması aktiv olduqda bütün proqram vurğu rəngi avtomatik narıncıya keçir.
+                <strong className="text-[var(--text-primary)]">Əlavə Mənbələr:</strong> Daxili ritm
+                sintezatoru və səs qapılı canlı mikrofon girişi.
+              </li>
+              <li>
+                <strong className="text-[var(--text-primary)]">Vizual Studiya & Video Çək:</strong>{' '}
+                MilkDrop, ProjectM, Butterchurn, Webvs, GLSL, 3D səhnələr, spektr/dalğa mühərrikləri,
+                canlı kod redaktoru, ekran şəkli və WebM/MP4 video yazılması.
               </li>
             </ul>
           </section>
 
           <section>
-            <h3 className="font-bold text-[var(--text-primary)] mb-2">
-              2. Dəstəklənən 20 Vizualizasiya Mühərriki
+            <h3 className="font-bold text-[var(--text-primary)] mb-1.5">
+              İstifadə Təlimatı
             </h3>
-            <ul className="space-y-1.5 text-xs">
+            <ol className="space-y-1.5 text-xs list-decimal pl-4">
               <li>
-                <strong className="text-[var(--accent)]">MilkDrop (ProjectM WASM + Butterchurn WebGL2):</strong> Winamp, ProjectM və Poweramp-da istifadə olunan <code className="text-[var(--text-primary)] font-semibold">.milk</code> INI / HLSL şaderlərini ProjectM v4.1.8 WASM ilə, 450+ <code className="text-[var(--text-primary)] font-semibold">.milk.json</code> presetlərini Butterchurn WebGL2 ilə işlədir.
+                Aşağıdakı paneldən <strong className="text-[var(--accent)]">audio</strong> və ya{' '}
+                <strong className="text-[var(--accent)]">vizual</strong> bölməsini seçin.
               </li>
               <li>
-                <strong className="text-[var(--accent)]">Webvs (Winamp AVS WebGL1) & Wave.js (@foobar404/wave):</strong> Orijinal Webvs v3.0.0 WebGL1 AVS mühərriki (<code className="text-[var(--text-primary)] font-semibold">.webvs.json</code>) və 10 animasiya növünə malik rəsmi Wave.js (<code className="text-[var(--text-primary)] font-semibold">.wavejs.json</code>) mühərriki.
+                <strong className="text-[var(--text-primary)]">Musiqi Kitabxanası</strong>ndakı{' '}
+                <em>Default</em> siyahıdan mahnı seçin və ya <em>İstifadəçi</em> siyahısına öz audio
+                fayllarınızı / URL-lərinizi əlavə edin. Alt sətirdəki səs xəritəsinə klikləyərək istənilən
+                hissəyə keçə bilərsiniz; mahnının adına kliklədikdə aktiv pleylist açılır.
               </li>
               <li>
-                <strong className="text-[var(--accent)]">AudioMotion-Analyzer, WaveSurfer.js & react-audio-visualize:</strong> Real-vaxt oktava LED spektr analizatoru (<code className="text-[var(--text-primary)] font-semibold">.am.json</code>), dalğa forması mühərriki (<code className="text-[var(--text-primary)] font-semibold">.ws.json</code>) və <code className="text-[var(--text-primary)] font-semibold">.rav.json</code> kanvas portu.
+                <strong className="text-[var(--text-primary)]">Ekvalazer</strong> və{' '}
+                <strong className="text-[var(--text-primary)]">Mikşer</strong>də faderləri və
+                dairəvi tənzimləyiciləri sürüşdürün (<kbd className="text-[var(--accent)]">Shift</kbd>{' '}
+                + sürüşdürmə = incə tənzimləmə, 2x klik = ilkin vəziyyətə sıfırlama).
               </li>
               <li>
-                <strong className="text-[var(--accent)]">GLSL Shader, 3D Spatial & JS Skript:</strong> WebGL2 fragment shaderləri (<code className="text-[var(--text-primary)] font-semibold">.glsl/.frag/.fs</code>), 3D səhnələr (<code className="text-[var(--text-primary)] font-semibold">.3d.json</code>) və canlı <code className="text-[var(--text-primary)] font-semibold">.js</code> kanvas skriptləri.
+                <strong className="text-[var(--text-primary)]">vizual</strong> bölməsində hazır
+                vizualizasiyalardan birini seçin, canlı dəyişiklik edin və ya sağ aşağı küncdəki
+                düymələrlə tam ekran, HUD gizlətmə, şəkil çəkmə və video yazmanı başladın.
               </li>
-              <li>
-                <strong className="text-[var(--accent)]">Klassik Pleyer və Desktop/Video Suite Mühərrikləri:</strong> Libvisual, GLava, VSXu, Magic Music Visuals, VSDC, Renderforest, Winamp Classic, MediaMonkey, PotPlayer, VLC və Klassik Pleyer üslublarının JSON konfiqurasiyalı brauzer Kanvas mühərrikləri.
-              </li>
-            </ul>
+            </ol>
           </section>
 
           <section>
             <h3 className="font-bold text-[var(--text-primary)] mb-2">
-              3. Klaviatura Qısayolları
+              Klaviatura Qısayolları
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               <div className="bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 flex justify-between">

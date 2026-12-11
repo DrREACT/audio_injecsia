@@ -1,5 +1,6 @@
 import type { AudioTrack, TrackAudioFingerprint, TrackId3Tags } from '../types/visualizer';
 import { computeAudioFingerprint, parseAllId3Tags } from './id3Tags';
+import { loadAllCachedCoversFromDb, saveCachedCoverToDb } from './trackStorage';
 
 export interface TrackAnalysisResult {
   duration: number;
@@ -71,6 +72,31 @@ function saveAnalysisCache(sig: string, result: TrackAnalysisResult): void {
   }
 }
 
+function normalizeCoverMime(mime?: string, url?: string): string | undefined {
+  if (url?.startsWith('data:image/jpg;')) {
+    return url.replace('data:image/jpg;', 'data:image/jpeg;');
+  }
+  return url;
+}
+
+export async function hydrateCoverCacheFromDb(): Promise<number> {
+  const rows = await loadAllCachedCoversFromDb();
+  for (const row of rows) {
+    if (row.sig && row.coverArtUrl) {
+      memoryCoverCache.set(row.sig, {
+        coverArtUrl: normalizeCoverMime(row.coverArtMime, row.coverArtUrl) || row.coverArtUrl,
+        coverArtMime: row.coverArtMime === 'image/jpg' ? 'image/jpeg' : row.coverArtMime,
+      });
+    }
+  }
+  return rows.length;
+}
+
+export function getCachedCoverForTrack(track: AudioTrack): string | undefined {
+  const sig = getCacheSignature(track);
+  return memoryCoverCache.get(sig)?.coverArtUrl;
+}
+
 export function getCachedTrackAnalysis(track: AudioTrack): TrackAnalysisResult | null {
   const sig = getCacheSignature(track);
   const cache = loadAnalysisCache();
@@ -85,10 +111,24 @@ export function getCachedTrackAnalysis(track: AudioTrack): TrackAnalysisResult |
     hit.waveform.length > 0
   ) {
     const memCover = memoryCoverCache.get(sig);
-    if (memCover && hit.id3 && !hit.id3.coverArtUrl) {
+    if (memCover && hit.id3) {
       return {
         ...hit,
-        id3: { ...hit.id3, ...memCover },
+        id3: {
+          ...hit.id3,
+          coverArtUrl: memCover.coverArtUrl || normalizeCoverMime(hit.id3.coverArtMime, hit.id3.coverArtUrl),
+          coverArtMime: memCover.coverArtMime || hit.id3.coverArtMime,
+        },
+      };
+    }
+    if (hit.id3?.coverArtUrl) {
+      return {
+        ...hit,
+        id3: {
+          ...hit.id3,
+          coverArtUrl: normalizeCoverMime(hit.id3.coverArtMime, hit.id3.coverArtUrl),
+          coverArtMime: hit.id3.coverArtMime === 'image/jpg' ? 'image/jpeg' : hit.id3.coverArtMime,
+        },
       };
     }
     return hit;
@@ -352,10 +392,21 @@ function estimateMusicalKey(mono: Float32Array, sampleRate: number): string {
 }
 
 export async function fetchTrackId3Tags(track: AudioTrack, signal?: AbortSignal): Promise<TrackId3Tags | undefined> {
-  if (track.id3?.coverArtUrl && Object.keys(track.id3.rawFrames || {}).length > 0) {
-    return track.id3;
-  }
   const sig = getCacheSignature(track);
+  const memHit = memoryCoverCache.get(sig);
+  if (track.id3?.coverArtUrl && Object.keys(track.id3.rawFrames || {}).length > 0) {
+    return {
+      ...track.id3,
+      coverArtUrl: normalizeCoverMime(track.id3.coverArtMime, track.id3.coverArtUrl),
+    };
+  }
+  if (memHit && track.id3 && Object.keys(track.id3.rawFrames || {}).length > 0) {
+    return {
+      ...track.id3,
+      coverArtUrl: memHit.coverArtUrl,
+      coverArtMime: memHit.coverArtMime,
+    };
+  }
   const res = await fetch(track.url, { signal, mode: 'cors' });
   if (!res.ok) return track.id3;
   const buf = await res.arrayBuffer();
@@ -365,6 +416,7 @@ export async function fetchTrackId3Tags(track: AudioTrack, signal?: AbortSignal)
       coverArtUrl: parsed.coverArtUrl,
       coverArtMime: parsed.coverArtMime,
     });
+    void saveCachedCoverToDb(sig, parsed.coverArtUrl, parsed.coverArtMime);
   }
   if (track.id3 && parsed) {
     return {
@@ -385,6 +437,41 @@ export async function analyzeTrackAudio(
   const sig = getCacheSignature(track);
   const cached = getCachedTrackAnalysis(track);
   if (cached) {
+    if (!cached.id3?.coverArtUrl) {
+      const mem = memoryCoverCache.get(sig);
+      if (mem) {
+        return {
+          ...cached,
+          id3: { ...(cached.id3 || {}), ...(track.id3 || {}), ...mem },
+        };
+      }
+      // Re-extract cover only if omitted by old localStorage strip
+      try {
+        const res = await fetch(track.url, { signal, mode: 'cors' });
+        if (res.ok) {
+          const id3Only = parseAllId3Tags(await res.arrayBuffer());
+          if (id3Only?.coverArtUrl) {
+            memoryCoverCache.set(sig, {
+              coverArtUrl: id3Only.coverArtUrl,
+              coverArtMime: id3Only.coverArtMime,
+            });
+            void saveCachedCoverToDb(sig, id3Only.coverArtUrl, id3Only.coverArtMime);
+            return {
+              ...cached,
+              id3: {
+                ...(id3Only || {}),
+                ...(cached.id3 || {}),
+                ...(track.id3 || {}),
+                coverArtUrl: track.id3?.coverArtUrl || id3Only.coverArtUrl,
+                coverArtMime: track.id3?.coverArtMime || id3Only.coverArtMime,
+              },
+            };
+          }
+        }
+      } catch {
+        // ignore transient cover fetch failure
+      }
+    }
     if (track.id3) {
       return {
         ...cached,
@@ -424,6 +511,7 @@ export async function analyzeTrackAudio(
       coverArtUrl: mergedId3.coverArtUrl,
       coverArtMime: mergedId3.coverArtMime,
     });
+    void saveCachedCoverToDb(sig, mergedId3.coverArtUrl, mergedId3.coverArtMime);
   }
 
   const ctx = getDecodeContext();

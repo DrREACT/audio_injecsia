@@ -29,6 +29,7 @@ import {
 } from '../audio/audioFormats';
 import { buildId3SearchText } from '../audio/id3Tags';
 import { FitSingleRow } from './ui/FitSingleRow';
+import { MarqueeText } from './ui/MarqueeText';
 import type { AudioTrack, RepeatMode } from '../types/visualizer';
 
 export type LibraryTab = 'default' | 'user';
@@ -128,6 +129,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
 
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [failedCovers, setFailedCovers] = useState<Record<string, string>>({});
   const dragIdsRef = useRef<{ from: string | null; to: string | null }>({ from: null, to: null });
 
   const filePickerRef = useRef<HTMLInputElement | null>(null);
@@ -289,7 +291,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     filterState.hasCover;
 
   const sortLabels: Record<LibrarySortField, string> = {
-    custom: 'Sıra №',
+    custom: 'Default',
     added: 'Əlavə',
     name: 'Ad',
     duration: 'Müddət',
@@ -464,10 +466,17 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                           className="w-full h-full flex items-center justify-center cursor-pointer"
                           aria-label={`${track.title} oynat`}
                         >
-                          {track.id3?.coverArtUrl ? (
+                          {track.id3?.coverArtUrl && failedCovers[track.id] !== track.id3.coverArtUrl ? (
                             <img
                               src={track.id3.coverArtUrl}
                               alt={track.title}
+                              decoding="async"
+                              onError={() => {
+                                const badUrl = track.id3?.coverArtUrl;
+                                if (badUrl) {
+                                  setFailedCovers((prev) => ({ ...prev, [track.id]: badUrl }));
+                                }
+                              }}
                               className="w-full h-full object-cover"
                             />
                           ) : (
@@ -509,22 +518,22 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                       </div>
 
                       {/* Card Body */}
-                      <div className="p-2 flex flex-col gap-1.5 flex-1 justify-between">
+                      <div className="p-2 flex flex-col gap-1.5 flex-1 justify-between min-w-0">
                         <button
                           type="button"
                           onClick={() => onPlayTrack(track.id)}
-                          className="text-left min-w-0"
+                          className="text-left min-w-0 w-full overflow-hidden"
                         >
-                          <div
-                            className={`text-xs font-semibold truncate ${
+                          <MarqueeText
+                            text={track.title}
+                            className={`text-xs font-semibold ${
                               isActive ? 'text-[var(--accent)]' : 'text-[var(--text-primary)]'
                             }`}
-                          >
-                            {track.title}
-                          </div>
-                          <div className="text-[10px] text-[var(--text-muted)] truncate">
-                            {track.id3?.artist || track.artist}
-                          </div>
+                          />
+                          <MarqueeText
+                            text={track.id3?.artist || track.artist}
+                            className="text-[10px] text-[var(--text-muted)]"
+                          />
                         </button>
 
                         {/* Right-to-Left Trailing Order: Download (--accent), Info, Delete (red, User only), Duration */}
@@ -591,8 +600,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                     <div
                       key={track.id}
                       data-track-id={track.id}
-                      className={`flex items-center justify-between gap-1.5 sm:gap-2 px-1.5 sm:px-3 transition-colors ${
-                        viewMode === 'compact' ? 'py-1.5' : 'py-2'
+                      className={`flex items-center justify-between gap-1 sm:gap-2 px-1 sm:px-3 transition-colors min-w-0 ${
+                        viewMode === 'compact' ? 'py-1.5' : 'py-1.5 sm:py-2'
                       } ${
                         isDropTarget
                           ? 'bg-[var(--accent-soft)] ring-1 ring-inset ring-[var(--accent)]'
@@ -602,7 +611,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                       } ${draggingId === track.id ? 'opacity-55' : ''}`}
                     >
                       {/* Drag Handle + Index + Play Trigger */}
-                      <div className="flex items-center gap-1 sm:gap-1.5 flex-1 min-w-0">
+                      <div className="flex items-center gap-0.5 sm:gap-1.5 flex-1 min-w-0 overflow-hidden">
                         <button
                           type="button"
                           onPointerDown={(e) => startGripDrag(e, track.id)}
@@ -612,42 +621,41 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                           onKeyDown={(e) => handleStepKeyboardReorder(e, idx, track.id)}
                           title="Sıranı dəyişmək üçün tutub sürüşdürün"
                           aria-label={`${track.title} sırasını dəyiş`}
-                          className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--accent)] cursor-grab active:cursor-grabbing touch-none shrink-0"
+                          className="p-0.5 sm:p-1 rounded text-[var(--text-muted)] hover:text-[var(--accent)] cursor-grab active:cursor-grabbing touch-none shrink-0"
                         >
-                          <GripVertical className="w-3.5 h-3.5" />
+                          <GripVertical className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                         </button>
 
                         <button
                           type="button"
                           onClick={() => onPlayTrack(track.id)}
-                          className="flex-1 min-w-0 text-left flex items-center gap-1.5 sm:gap-2"
+                          className="flex-1 min-w-0 text-left flex items-center gap-1 sm:gap-2 overflow-hidden"
                         >
-                          <span className="text-[11px] tabular-nums w-5 text-right text-[var(--text-muted)] shrink-0">
+                          <span className="text-[10px] sm:text-[11px] tabular-nums w-4 sm:w-5 text-right text-[var(--text-muted)] shrink-0">
                             {isActive ? '▶' : `${idx + 1}.`}
                           </span>
 
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div
-                              className={`text-xs sm:text-sm truncate ${
+                          <div className="min-w-0 flex-1 space-y-0.5 sm:space-y-1 overflow-hidden">
+                            <MarqueeText
+                              text={track.title}
+                              className={`text-[11px] sm:text-sm leading-tight ${
                                 isActive
                                   ? 'text-[var(--accent)] font-bold'
                                   : 'text-[var(--text-primary)] font-medium'
                               }`}
-                            >
-                              {track.title}
-                            </div>
+                            />
 
                             {viewMode === 'default' && (
-                              <div className="flex flex-wrap items-center gap-1 text-[10px] leading-none">
+                              <div className="flex flex-nowrap items-center gap-1 text-[9px] sm:text-[10px] leading-none overflow-hidden whitespace-nowrap">
                                 <span
                                   style={badgeStyle}
-                                  className="px-1.5 py-0.5 rounded border font-bold tracking-wide shrink-0"
+                                  className="px-1 sm:px-1.5 py-0.5 rounded border font-bold tracking-wide shrink-0"
                                 >
                                   {formatTag}
                                 </span>
 
                                 {showArtist && (
-                                  <span className="text-[var(--text-muted)] truncate max-w-[140px]">
+                                  <span className="text-[var(--text-muted)] truncate min-w-0 max-w-[90px] sm:max-w-[160px]">
                                     {showArtist}
                                   </span>
                                 )}
@@ -655,7 +663,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                                 {track.musicalKey && (
                                   <span
                                     title="Aşkarlanmış Tonallıq"
-                                    className="px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] font-semibold shrink-0"
+                                    className="px-1 sm:px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] font-semibold shrink-0"
                                   >
                                     {track.musicalKey}
                                   </span>
@@ -664,7 +672,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                                 {typeof track.bpm === 'number' && track.bpm > 0 && (
                                   <span
                                     title="Ölçülmüş Temp (BPM)"
-                                    className="px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] font-semibold tabular-nums shrink-0"
+                                    className="px-1 sm:px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] font-semibold tabular-nums shrink-0"
                                   >
                                     {track.bpm} BPM
                                   </span>
@@ -673,14 +681,14 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                                 {typeof track.gainDb === 'number' && Number.isFinite(track.gainDb) && (
                                   <span
                                     title="İnteqrasiya edilmiş Səs Səviyyəsi (Gain)"
-                                    className="px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-muted)] tabular-nums shrink-0"
+                                    className="hidden min-[380px]:inline-flex px-1 sm:px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-muted)] tabular-nums shrink-0"
                                   >
                                     {track.gainDb > 0 ? `+${track.gainDb.toFixed(1)}` : track.gainDb.toFixed(1)} dB
                                   </span>
                                 )}
 
                                 {track.analysisStatus === 'pending' && (
-                                  <span className="text-[10px] text-[var(--text-muted)] italic">
+                                  <span className="text-[9px] sm:text-[10px] text-[var(--text-muted)] italic shrink-0">
                                     Analiz...
                                   </span>
                                 )}
@@ -692,7 +700,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
 
                       {/* Trailing Controls (Right-to-Left order: Download (--accent), Info, Delete (red, User only), Duration) */}
                       <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
-                        <span className="text-[11px] text-[var(--text-muted)] tabular-nums mr-1">
+                        <span className="text-[10px] sm:text-[11px] text-[var(--text-muted)] tabular-nums mr-0.5 sm:mr-1">
                           {formatTime(track.duration)}
                         </span>
 
@@ -702,7 +710,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                             onClick={() => onRemoveTrack(track.id)}
                             title="Sil"
                             aria-label={`${track.title} sil`}
-                            className="p-1.5 rounded-md text-rose-500 hover:bg-rose-500/15 transition-colors"
+                            className="p-1 sm:p-1.5 rounded-md text-rose-500 hover:bg-rose-500/15 transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -713,7 +721,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                           onClick={() => onOpenTrackInfo(track)}
                           title="ID3 & Mahnı Məlumatı"
                           aria-label={`${track.title} ID3 məlumatı`}
-                          className="p-1.5 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors"
+                          className="p-1 sm:p-1.5 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors"
                         >
                           <Info className="w-3.5 h-3.5" />
                         </button>
@@ -723,7 +731,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                           onClick={() => onDownloadTrack(track)}
                           title="Faylı endir"
                           aria-label={`${track.title} endir`}
-                          className="p-1.5 rounded-md text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors"
+                          className="p-1 sm:p-1.5 rounded-md text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors"
                         >
                           <Download className="w-3.5 h-3.5" />
                         </button>
@@ -748,7 +756,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 </div>
                 {(
                   [
-                    ['custom', 'Sıra (Default / Trek №)'],
+                    ['custom', 'Default'],
                     ['added', 'Əlavə olunma tarixi'],
                     ['name', 'Ad (Əlifba)'],
                     ['duration', 'Müddət'],
@@ -1009,29 +1017,39 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           <FitSingleRow gapPx={6} minScale={0.18}>
             <div className="w-full flex flex-row flex-nowrap items-center justify-between gap-1.5 whitespace-nowrap">
               <div className="flex flex-row flex-nowrap items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onChangeTab('default')}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors ${
-                    activeTab === 'default'
-                      ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                      : 'dj-led-btn text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
+                <div
+                  role="tablist"
+                  aria-label="Pleylist seçimi"
+                  className="inline-flex items-center gap-0.5 bg-[var(--bg-canvas)] p-0.5 rounded-lg border border-[var(--border-subtle)] shrink-0"
                 >
-                  Default ({defaultCount})
-                </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'default'}
+                    onClick={() => onChangeTab('default')}
+                    className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
+                      activeTab === 'default'
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    Default ({defaultCount})
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => onChangeTab('user')}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors ${
-                    activeTab === 'user'
-                      ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                      : 'dj-led-btn text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  İstifadəçi ({userCount})
-                </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'user'}
+                    onClick={() => onChangeTab('user')}
+                    className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
+                      activeTab === 'user'
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    İstifadəçi ({userCount})
+                  </button>
+                </div>
 
                 <button
                   type="button"

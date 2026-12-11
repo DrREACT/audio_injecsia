@@ -7,6 +7,7 @@ declare module 'virtual:default-audio-manifest' {
     url: string;
     fileSize: number;
     format?: string;
+    trackNumber?: number;
   }
 
   export const DEFAULT_AUDIO_MANIFEST: DefaultAudioManifestEntry[];

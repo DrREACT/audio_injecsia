@@ -106,6 +106,169 @@ export const MIXER_PRESETS: MixerPresetDef[] = [
       limiterEnabled: true,
     },
   },
+  {
+    id: 'mx-deep-bass-boost',
+    name: 'Deep Sub-Bass Boost',
+    values: {
+      subBassEnhance: 6.5,
+      isolatorLow: 2.5,
+      isolatorMid: -1.0,
+      clarityExciter: 1.0,
+      limiterEnabled: true,
+    },
+  },
+  {
+    id: 'mx-vocal-podcast',
+    name: 'Vokal & Podkast Aydınlığı',
+    values: {
+      isolatorLow: -4.0,
+      isolatorMid: 3.5,
+      clarityExciter: 3.0,
+      channelMode: 'mono',
+      compEnabled: true,
+      compThreshold: -20,
+      compRatio: 4.0,
+      compAttackMs: 8,
+      compReleaseMs: 180,
+      compMakeupDb: 3.0,
+      limiterEnabled: true,
+    },
+  },
+  {
+    id: 'mx-lofi-tape',
+    name: 'Lo-Fi Warm Tape',
+    values: {
+      djFilter: -0.18,
+      djFilterQ: 1.2,
+      subBassEnhance: 3.0,
+      clarityExciter: -4.0,
+      isolatorHigh: -3.5,
+      stereoWidth: 0.85,
+      reverbMix: 0.16,
+      reverbDecay: 1.8,
+    },
+  },
+  {
+    id: 'mx-dub-echo',
+    name: 'Dub Techno Space Echo',
+    values: {
+      subBassEnhance: 3.5,
+      delayMix: 0.34,
+      delayTimeMs: 360,
+      delayFeedback: 0.58,
+      reverbMix: 0.24,
+      reverbDecay: 2.6,
+      stereoWidth: 1.35,
+    },
+  },
+  {
+    id: 'mx-edm-festival',
+    name: 'Festival / Mainstage EDM',
+    values: {
+      subBassEnhance: 5.0,
+      clarityExciter: 4.5,
+      isolatorLow: 1.5,
+      isolatorMid: -1.5,
+      isolatorHigh: 2.0,
+      stereoWidth: 1.45,
+      compEnabled: true,
+      compThreshold: -13,
+      compRatio: 4.0,
+      compMakeupDb: 2.0,
+      limiterEnabled: true,
+    },
+  },
+  {
+    id: 'mx-studio-ref',
+    name: 'Studio Reference (M/S Dəqiq)',
+    values: {
+      stereoWidth: 1.0,
+      compEnabled: true,
+      compThreshold: -16,
+      compRatio: 1.8,
+      compAttackMs: 24,
+      compReleaseMs: 300,
+      limiterEnabled: true,
+    },
+  },
+  {
+    id: 'mx-small-speaker',
+    name: 'Kiçik Dinamik / Telefon Loudness',
+    values: {
+      isolatorLow: -3.5,
+      isolatorMid: 2.5,
+      clarityExciter: 4.0,
+      compEnabled: true,
+      compThreshold: -24,
+      compRatio: 6.0,
+      compAttackMs: 5,
+      compReleaseMs: 140,
+      compMakeupDb: 5.5,
+      limiterEnabled: true,
+    },
+  },
+  {
+    id: 'mx-headphone-cross',
+    name: 'Qulaqlıq 3D Genişlik',
+    values: {
+      stereoWidth: 1.5,
+      subBassEnhance: 2.0,
+      clarityExciter: 2.0,
+      reverbMix: 0.1,
+      reverbDecay: 1.1,
+    },
+  },
+  {
+    id: 'mx-karaoke-midcut',
+    name: 'İnstrumental / Vokal Azaltma',
+    values: {
+      isolatorMid: -12.0,
+      stereoWidth: 1.75,
+      subBassEnhance: 2.5,
+      clarityExciter: 1.5,
+    },
+  },
+  {
+    id: 'mx-night-mode',
+    name: 'Gecə Dinləmə (Dynamic Night)',
+    values: {
+      subBassEnhance: -2.0,
+      isolatorLow: -3.0,
+      compEnabled: true,
+      compThreshold: -26,
+      compRatio: 5.0,
+      compAttackMs: 10,
+      compReleaseMs: 220,
+      compMakeupDb: 4.0,
+      limiterEnabled: true,
+    },
+  },
+  {
+    id: 'mx-hiphop-808',
+    name: 'Hip-Hop 808 Sub Punch',
+    values: {
+      subBassEnhance: 7.5,
+      clarityExciter: 2.5,
+      isolatorMid: -1.5,
+      compEnabled: true,
+      compThreshold: -15,
+      compRatio: 3.5,
+      compAttackMs: 18,
+      compReleaseMs: 180,
+      limiterEnabled: true,
+    },
+  },
+  {
+    id: 'mx-concert-hall',
+    name: 'Konsert Zalı (Concert Hall)',
+    values: {
+      reverbMix: 0.45,
+      reverbDecay: 3.4,
+      stereoWidth: 1.35,
+      clarityExciter: 1.5,
+      subBassEnhance: 1.5,
+    },
+  },
 ];
 
 interface MixerPanelProps {
@@ -173,6 +336,7 @@ export const MixerPanel: React.FC<MixerPanelProps> = ({
                   <HardwareBankSelector
                     ariaLabel="Mikşer preseti"
                     bankLabel="MX BANK"
+                    searchable={false}
                     value={activeMixerPresetId}
                     options={presetOptions}
                     onChange={(id) => {

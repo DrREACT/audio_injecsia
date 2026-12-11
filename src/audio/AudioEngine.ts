@@ -10,7 +10,7 @@ import type {
 } from '../types/visualizer';
 
 export const DEFAULT_MIXER_STATE: MixerState = {
-  masterVolume: 0.9,
+  masterVolume: 1.0,
   muted: false,
   inputTrim: 1.0,
   fileLevel: 1.0,

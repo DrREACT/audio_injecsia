@@ -3,18 +3,22 @@
 > Son yenilənmə: 2026-12-11
 
 ## Cari Mərhələ
-**Audio INJECSIA V4.3 — Təksətirli 150px+ Mütənasib Miqyaslama, DJ Hardware Toggle UI, Scrollsuz EQ Matrisi, Tam ID3v1/v2 Redaktoru, Drag-and-Drop Kitabxana & Default Müəllif Hüququ Mühafizəsi Tamamlandı (Real Brauzer Mobil/GPU E2E Yoxlaması İstifadəçi Tərəfindən Tələb Olunur)**
+**Audio INJECSIA V4.4 — ID3 Trek Sıralaması, Qovuşuq Pleylist Düymələri, Kart Üz Qabığı MIME/IDB Bərpası, Bütün Görünüşlərdə Marquee, Ekvalazer Landscape Vertikal Scroll & 20 Mikşer Preseti (100% Master) Tamamlandı**
 
 ## Tamamlanmış İşlər
-- **Təksətirli Başlıqlar & 150px+ Mütənasib Miqyaslama:** Bütün bölmə panellərində başlıq + axtarış + akcent `Sıfırla` + qırmızı `X` düymələri `FitSingleRow` ilə eyni sətirdə mütənasib miqyaslanır (`EqualizerPanel`, `MixerPanel`, `ExtrasPanel`, `LibraryPanel`, `VisualDrawer`, `FixedBottomBar`).
-- **DJ Avadanlıq Toggle Kontrollerləri:** Bütün selectbox/checkbox-lar `HardwareToggleGroup`, `HardwareSwitchPad` və `HardwareBankSelector` komponentləri ilə əvəz edildi (`CustomSelect.tsx` silindi; 0 `<select>`, 0 `type="range"`, 0 `type="checkbox"`, 0 `window.alert/confirm/open`).
-- **Ekvalazer Matrisi (Scrollsuz, `-10..+10 dB`, `+`/`-` Düymələri):** `16` (`1×16`), `32` (`2×16` / `1×32`), `64` (`4×16` / `2×32`) tam pəncərə miqyaslaması, `-10..+10 dB` (`0.1` addım) faderlər + çeviricilər və basılı saxlanılan `+`/`-` düymələri quruldu.
-- **Kitabxana, ID3v1/v2 Oxuma-Yazma & Akustik Mühafizə (`LibraryPanel`, `TrackId3Modal`, `id3Tags.ts`, `trackAnalyzer.ts`, `trackStorage.ts`):**
-  - `Music2` ikonu alt panel ilə sinxronlaşdırıldı, daxili dalğa barı və pleylistlərarası keçid çıxarıldı.
-  - Siyahı alt zolağına `Sırala` (+ tərs ox), `Filtr`, `Görünüş` (`Default`, `Compact`, `Card`); siyahı altına `Default`, `İstifadəçi`, `Qarışıq` (siyahını dərhal qarışdırır), `Təkrar`, `URL`, `Musiqi`, `Qovluq` düzüldü.
-  - Bütün treklərin əvvəlcədən analizi (`duration`, `ID3` + `APIC`, `bpm`, `musicalKey`, `gainDb`, `waveform`, `fingerprint`), `GripVertical` sürükləmə sıralaması, `Endir`, `İnfo` (`TrackId3Modal`) və `Sil` (`User`) aktivləşdirildi.
-  - Default treklər üçün təkrar yüklənib redaktəyə qarşı `TrackAudioFingerprint` mühafizəsi və tam ekran xəbərdarlıq dialoqu əlavə edildi.
+- **ID3 `trackNumber` Default Sıralaması (`vite.config.ts`, `id3Tags.ts`, `App.tsx`):**
+  - Default siyahı (`public/audio/`) ID3 `TRCK` / ID3v1.1 trek nömrələrinə görə avtomatik düzülür (`01`..`14`, `OKABER - Rip Van Winkle` #1).
+  - `Qarışıq` söndürüldükdə siyahı dərhal default ID3 `trackNumber` ardıcıllığına qayıdır; çeşidləmə meyarında `"Default"` adı göstərilir.
+- **Kitabxana UI, Kart Üz Qabığı & Marquee (`LibraryPanel.tsx`, `MarqueeText.tsx`, `trackStorage.ts`, `trackAnalyzer.ts`):**
+  - `Default` və `İstifadəçi` düymələri alt paneldəki `audio | vizual` kimi vahid qoşa kapsulda birləşdirildi.
+  - `Default`, `Kompakt` və `Kart` görünüşlərinin hamısında uzun treklər sətir qırmadan avtomatik marquee olur; dar ekranlarda (`150px`+) sətir hündürlüyü qorunur.
+  - `image/jpg` -> `image/jpeg` normallaşdırılması, magic-byte MIME yoxlaması (4 MB limit), IndexedDB `track_covers` anbarı və kart görünüşündə avtomatik APIC bərpası tətbiq edildi.
+- **Ekvalazer & Mikşer Yeniləmələri (`EqualizerPanel.tsx`, `MixerPanel.tsx`, `AudioEngine.ts`):**
+  - Ekvalazer başlığı sadələşdirildi (`Ekvalazer`), preset axtarışı başlıq sətrinə köçürüldü (`EQ BANK` içi axtarışsız), `Aktiv` (Power ikon) və `+` düymələri yalnız ikon oldu.
+  - Ekvalazer band sahəsində üfüqi scroll 0 saxlanılmaqla **vertikal scroll** (`overflow-y-auto overflow-x-hidden`) və minimum fader hündürlüyü quruldu ki, landscape ekranlarda da bütün zolaqlar rahat işləsin.
+  - Mikşerdə standart `Master` həcmi `100%` (`1.0`), `MX BANK` axtarışsız edildi və preset sayı 20-yə çatdırıldı (`+12` praktiki preset).
+- **İstifadəçi Bələdçisi (`InfoModal.tsx`):** Proyektin Təyinatı və Məqsədi, Əsas İmkanlar, İstifadə Təlimatı və Qısayollar formatında yenidən yazıldı.
 
 ## Açıq Məhdudiyyətlər
-- ID3v2.3 binar fayl yazılması (`writeId3v2ToAudioBlob`) ID3 tag blokunuMP3 konteynerində yenidən yazır; `.wav`/`.ogg`/`.flac` kimi qeyri-MP3 konteynerlərdə yenilənmiş teqlər IndexedDB/tətbiq verilənlər bazasında saxlanır.
-- `150px` real brauzer renderi, toxunuşla `GripVertical` sürükləməsi, WebGL1/WebGL2 kadrları və canlı audio səsləndirmə bu mühitdə headless brauzer olmadığı üçün istifadəçi tərəfindən brauzerdə sınanmalıdır.
+- ID3v2.3 binar fayl yazılması (`writeId3v2ToAudioBlob`) MP3 konteynerini yenidən yazır; `.wav`/`.ogg`/`.flac` formatlarında redaktə edilən teqlər tətbiqin IndexedDB bazasında saxlanır.
+- Real mobil/desktop brauzer toxunuşlu scroll, `Card` görünüşü renderi, `150px`+ ekran ölçüləri və canlı audio/WebGL icrası headless brauzer olmadığı üçün istifadəçi tərəfindən brauzerdə yoxlanılmalıdır.

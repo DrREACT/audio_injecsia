@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Minus, Plus, Power, RotateCcw, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { Minus, Plus, Power, RotateCcw, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { formatEqFreq, generateEqFrequencies } from '../audio/eqPresets';
 import { FitSingleRow } from './ui/FitSingleRow';
-import { HardwareBankSelector, HardwareSwitchPad, HardwareToggleGroup } from './ui/HardwareToggleControl';
+import { HardwareBankSelector, HardwareToggleGroup } from './ui/HardwareToggleControl';
 import { RotaryKnob } from './ui/RotaryKnob';
 import { VerticalFader } from './ui/VerticalFader';
 import type { EqBandCount, EqPresetItem } from '../types/visualizer';
@@ -120,6 +120,7 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
   onResetFlat,
   onClose,
 }) => {
+  const [presetSearch, setPresetSearch] = useState('');
   const [newPresetName, setNewPresetName] = useState('');
   const [showNewForm, setShowNewForm] = useState(false);
   const [isLandscape, setIsLandscape] = useState<boolean>(() =>
@@ -154,16 +155,20 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
   const selectedPreset = presets.find((p) => p.id === activePresetId);
 
   const presetBankItems = useMemo(() => {
-    const base = presets.map((p) => ({
+    const q = presetSearch.trim().toLowerCase();
+    const filteredPresets = q
+      ? presets.filter((p) => p.name.toLowerCase().includes(q))
+      : presets;
+    const base = filteredPresets.map((p) => ({
       value: p.id,
       label: `${p.isCustom ? '★ ' : ''}${p.name}`,
       badge: p.isCustom ? 'USR' : 'DSP',
     }));
-    if (activePresetId === 'custom') {
+    if (activePresetId === 'custom' && (!q || 'fərdi'.includes(q))) {
       return [{ value: 'custom', label: 'Fərdi (Dəyişdirilmiş)', badge: 'MOD' }, ...base];
     }
     return base;
-  }, [presets, activePresetId]);
+  }, [presets, activePresetId, presetSearch]);
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -187,14 +192,15 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
   }, [bandCount, isLandscape]);
 
   const compactRow = rows >= 2;
-  const naturalMinW = cols === 32 ? 780 : 450;
-  const naturalMinH = rows === 4 ? 410 : rows === 2 ? 235 : 145;
-
-  const scaleX = matrixBox.w < naturalMinW ? matrixBox.w / naturalMinW : 1;
-  const scaleY = matrixBox.h < naturalMinH ? matrixBox.h / naturalMinH : 1;
-  const matrixScale = Math.max(0.16, Math.min(scaleX, scaleY));
-  const scaledInnerW = matrixScale < 1 ? matrixBox.w / matrixScale : matrixBox.w;
-  const scaledInnerH = matrixScale < 1 ? matrixBox.h / matrixScale : matrixBox.h;
+  const naturalMinW = cols === 32 ? 780 : 440;
+  // Width-only fit scale guarantees ZERO horizontal scroll on every screen width (150px+),
+  // while vertical sizing preserves comfortable fader height + smooth vertical scrolling in landscape.
+  const scaleX = matrixBox.w < naturalMinW ? Math.max(0.18, matrixBox.w / naturalMinW) : 1;
+  const innerGridW = scaleX < 1 ? matrixBox.w / scaleX : matrixBox.w;
+  const rowMinH = rows === 1 ? 190 : rows === 2 ? 162 : 148;
+  const availUnscaledH = matrixBox.h / scaleX;
+  const innerGridH = Math.max(availUnscaledH, rows * rowMinH);
+  const outerSpacerH = Math.ceil(innerGridH * scaleX);
 
   // Keep live ref to latest gains so press-and-hold increments smoothly without stale closures
   const gainsRef = useRef(gains);
@@ -205,29 +211,56 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
       aria-label="Ekvalazer paneli"
       className="h-full flex flex-col bg-[var(--bg-canvas)] overflow-hidden p-1 sm:p-3"
     >
-      <div className="max-w-[1680px] w-full flex-1 min-h-0 mx-auto bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-1.5 sm:p-3 flex flex-col gap-1.5 sm:gap-2 overflow-hidden">
-        {/* Single-Row Header: [Icon + Title] ... [Active Switch] [Sıfırla] [X] */}
+      <div className="max-w-[1680px] w-full flex-1 min-h-0 mx-auto bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-1.5 sm:p-3 flex flex-col gap-1.5 sm:gap-2 overflow-y-auto overflow-x-hidden">
+        {/* Single-Row Header: [Icon + "Ekvalazer"] [Preset Search] [Power Icon] [Sıfırla] [X] */}
         <div className="pb-1.5 border-b border-[var(--border-subtle)] shrink-0">
           <FitSingleRow gapPx={8} minScale={0.2}>
             <div className="w-full flex items-center justify-between gap-2 whitespace-nowrap">
               <div className="flex items-center gap-1.5 shrink-0">
                 <SlidersHorizontal className="w-4 h-4 text-[var(--accent)] shrink-0" />
                 <h2 className="text-xs sm:text-sm font-bold text-[var(--text-primary)]">
-                  Ekvalazer ({bandCount} Zolaq · 5Hz–20kHz)
+                  Ekvalazer
                 </h2>
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
-                <HardwareSwitchPad
-                  active={!bypass}
-                  label={bypass ? 'Söndürülüb' : 'Aktiv'}
-                  icon={<Power className="w-3.5 h-3.5 shrink-0" />}
-                  onToggle={onToggleBypass}
-                />
+                <div className="relative w-32 sm:w-48 shrink-0">
+                  <Search
+                    aria-hidden="true"
+                    className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none"
+                  />
+                  <input
+                    type="text"
+                    value={presetSearch}
+                    onChange={(e) => setPresetSearch(e.target.value)}
+                    placeholder="Preset axtar..."
+                    aria-label="Ekvalazer presetlərində axtar"
+                    className="w-full bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-lg pl-7 pr-2 py-1 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
 
                 <button
                   type="button"
-                  onClick={onResetFlat}
+                  role="switch"
+                  aria-checked={!bypass}
+                  aria-label={bypass ? 'Ekvalazeri aktiv et' : 'Ekvalazeri söndür'}
+                  title={bypass ? 'Söndürülüb — Aktiv etmək üçün klikləyin' : 'Aktiv — Söndürmək üçün klikləyin'}
+                  onClick={onToggleBypass}
+                  className={`p-1.5 rounded-lg border transition-colors shrink-0 dj-led-btn ${
+                    !bypass
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent dj-led-btn-active'
+                      : 'bg-[var(--bg-input)] text-[var(--text-muted)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Power className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPresetSearch('');
+                    onResetFlat();
+                  }}
                   title="Ekvalazeri sıfırla (Flat)"
                   className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] border border-[var(--accent)]/45 hover:border-[var(--accent)] transition-colors flex items-center gap-1 shrink-0"
                 >
@@ -249,7 +282,7 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
           </FitSingleRow>
         </div>
 
-        {/* Single-Row DJ Controls Bar: [Band Mode Toggle] [Hardware Preset Selector + Save/Delete] */}
+        {/* Single-Row DJ Controls Bar: [Band Mode Toggle] [Hardware Preset Selector (no internal search) + "+" icon-only] */}
         <div className="shrink-0">
           <FitSingleRow gapPx={8} minScale={0.2}>
             <div className="w-full flex items-center justify-between gap-2 whitespace-nowrap">
@@ -268,6 +301,7 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
                 <HardwareBankSelector
                   ariaLabel="Ekvalazer preseti seçin"
                   bankLabel="EQ BANK"
+                  searchable={false}
                   value={activePresetId}
                   options={presetBankItems}
                   onChange={(val) => {
@@ -279,10 +313,15 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowNewForm((s) => !s)}
-                  className="px-2 py-1.5 rounded-lg text-[11px] font-semibold dj-led-btn text-[var(--text-primary)] flex items-center gap-1 whitespace-nowrap shrink-0"
+                  aria-label="Fərdi preset əlavə et"
+                  title="Fərdi Preset Əlavə Et"
+                  className={`p-1.5 rounded-lg dj-led-btn flex items-center justify-center shrink-0 ${
+                    showNewForm
+                      ? 'dj-led-btn-active bg-[var(--accent)] text-[var(--accent-fg)]'
+                      : 'text-[var(--accent)]'
+                  }`}
                 >
-                  <Plus className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                  <span>Fərdi Preset</span>
+                  <Plus className="w-4 h-4 shrink-0" />
                 </button>
 
                 {selectedPreset?.isCustom && (
@@ -361,77 +400,89 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
           </FitSingleRow>
         </div>
 
-        {/* Full-Area Zero-Scroll Proportionally Scaled EQ Band Matrix */}
-        <div ref={matrixWrapRef} className="flex-1 min-h-0 w-full overflow-hidden relative">
+        {/* Zero-Horizontal-Scroll, Vertically Scrollable EQ Band Matrix (Works smoothly in Landscape!) */}
+        <div
+          ref={matrixWrapRef}
+          className="flex-1 min-h-[205px] w-full overflow-y-auto overflow-x-hidden relative"
+        >
           <div
             style={{
-              width: `${scaledInnerW}px`,
-              height: `${scaledInnerH}px`,
-              transform: matrixScale < 1 ? `scale(${matrixScale})` : undefined,
-              transformOrigin: 'top left',
-              display: 'grid',
-              gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
-              gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
-              gap: cols === 32 ? '2px' : '4px',
+              width: `${matrixBox.w}px`,
+              height: `${outerSpacerH}px`,
+              position: 'relative',
+              overflow: 'hidden',
             }}
           >
-            {frequencies.map((hz, idx) => {
-              const rawVal = gains[idx] ?? 0;
-              const val = clampBandDb(rawVal);
-              return (
-                <div
-                  key={`${bandCount}-${hz}-${idx}`}
-                  className={`flex flex-col items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-md min-w-0 min-h-0 ${
-                    compactRow ? 'py-0.5 px-0.5 gap-0.5' : 'py-1 px-0.5 gap-1'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onDoubleClick={() => onChangeBandGain(idx, 0)}
-                    title="2x klik = 0.0 dB sıfırla"
-                    className={`font-semibold text-[var(--accent)] tabular-nums leading-none shrink-0 ${
-                      cols === 32 ? 'text-[8px]' : 'text-[9px]'
+            <div
+              style={{
+                width: `${innerGridW}px`,
+                height: `${innerGridH}px`,
+                transform: scaleX < 1 ? `scale(${scaleX})` : undefined,
+                transformOrigin: 'top left',
+                display: 'grid',
+                gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+                gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
+                gap: cols === 32 ? '2px' : '4px',
+              }}
+            >
+              {frequencies.map((hz, idx) => {
+                const rawVal = gains[idx] ?? 0;
+                const val = clampBandDb(rawVal);
+                return (
+                  <div
+                    key={`${bandCount}-${hz}-${idx}`}
+                    className={`flex flex-col items-center justify-between bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-md min-w-0 min-h-0 ${
+                      compactRow ? 'py-0.5 px-0.5 gap-0.5' : 'py-1 px-0.5 gap-1'
                     }`}
                   >
-                    {val > 0 ? `+${val.toFixed(1)}` : val.toFixed(1)}
-                  </button>
+                    <button
+                      type="button"
+                      onDoubleClick={() => onChangeBandGain(idx, 0)}
+                      title="2x klik = 0.0 dB sıfırla"
+                      className={`font-semibold text-[var(--accent)] tabular-nums leading-none shrink-0 ${
+                        cols === 32 ? 'text-[8px]' : 'text-[9px]'
+                      }`}
+                    >
+                      {val > 0 ? `+${val.toFixed(1)}` : val.toFixed(1)}
+                    </button>
 
-                  <RepeatStepButton
-                    direction={1}
-                    compact={compactRow}
-                    ariaLabel={`${formatEqFreq(hz)} Hz artır`}
-                    onStep={() => onChangeBandGain(idx, clampBandDb((gainsRef.current[idx] ?? 0) + 0.1))}
-                  />
+                    <RepeatStepButton
+                      direction={1}
+                      compact={compactRow}
+                      ariaLabel={`${formatEqFreq(hz)} Hz artır`}
+                      onStep={() => onChangeBandGain(idx, clampBandDb((gainsRef.current[idx] ?? 0) + 0.1))}
+                    />
 
-                  <VerticalFader
-                    value={val}
-                    min={-10}
-                    max={10}
-                    step={0.1}
-                    defaultValue={0}
-                    compactHeight={compactRow}
-                    showScale={!compactRow}
-                    ariaLabel={`${formatEqFreq(hz)} Hz`}
-                    onChange={(nextVal) => onChangeBandGain(idx, clampBandDb(nextVal))}
-                  />
+                    <VerticalFader
+                      value={val}
+                      min={-10}
+                      max={10}
+                      step={0.1}
+                      defaultValue={0}
+                      compactHeight={compactRow}
+                      showScale={!compactRow}
+                      ariaLabel={`${formatEqFreq(hz)} Hz`}
+                      onChange={(nextVal) => onChangeBandGain(idx, clampBandDb(nextVal))}
+                    />
 
-                  <RepeatStepButton
-                    direction={-1}
-                    compact={compactRow}
-                    ariaLabel={`${formatEqFreq(hz)} Hz azalt`}
-                    onStep={() => onChangeBandGain(idx, clampBandDb((gainsRef.current[idx] ?? 0) - 0.1))}
-                  />
+                    <RepeatStepButton
+                      direction={-1}
+                      compact={compactRow}
+                      ariaLabel={`${formatEqFreq(hz)} Hz azalt`}
+                      onStep={() => onChangeBandGain(idx, clampBandDb((gainsRef.current[idx] ?? 0) - 0.1))}
+                    />
 
-                  <span
-                    className={`text-[var(--text-muted)] tabular-nums whitespace-nowrap leading-none shrink-0 ${
-                      cols === 32 ? 'text-[7px]' : 'text-[8px]'
-                    }`}
-                  >
-                    {formatEqFreq(hz)}
-                  </span>
-                </div>
-              );
-            })}
+                    <span
+                      className={`text-[var(--text-muted)] tabular-nums whitespace-nowrap leading-none shrink-0 ${
+                        cols === 32 ? 'text-[7px]' : 'text-[8px]'
+                      }`}
+                    >
+                      {formatEqFreq(hz)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>

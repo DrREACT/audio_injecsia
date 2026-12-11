@@ -14,9 +14,16 @@ import {
 } from './audio/eqPresets';
 import {
   isFingerprintMatch,
+  parseTrackNumberValue,
   writeId3v2ToAudioBlob,
 } from './audio/id3Tags';
-import { analyzeTrackAudio, getCachedTrackAnalysis } from './audio/trackAnalyzer';
+import {
+  analyzeTrackAudio,
+  fetchTrackId3Tags,
+  getCachedCoverForTrack,
+  getCachedTrackAnalysis,
+  hydrateCoverCacheFromDb,
+} from './audio/trackAnalyzer';
 import {
   getUserTrackBlobFromDb,
   loadUserFileTracksFromDb,
@@ -101,30 +108,38 @@ const STORAGE_FAVORITES_KEY = 'injecsia_favorite_presets_v2';
 const STORAGE_CUSTOM_EQ_KEY = 'injecsia_custom_eq_v2';
 const STORAGE_USER_URLS_KEY = 'injecsia_user_urls_v3';
 const STORAGE_APP_SETTINGS_KEY = 'injecsia_app_settings_v3';
-const STORAGE_PLAYLIST_ORDER_KEY = 'injecsia_playlist_order_v1';
+const STORAGE_PLAYLIST_ORDER_KEY = 'injecsia_playlist_order_v2';
 const STORAGE_DEFAULT_FINGERPRINTS_KEY = 'injecsia_default_fp_v1';
 
 interface PersistedPlaylistOrder {
   defaultOrder: string[];
   userOrder: string[];
+  defaultManual?: boolean;
+  userManual?: boolean;
 }
 
 function loadPlaylistOrder(): PersistedPlaylistOrder {
   try {
     const raw = localStorage.getItem(STORAGE_PLAYLIST_ORDER_KEY);
-    if (!raw) return { defaultOrder: [], userOrder: [] };
+    if (!raw) return { defaultOrder: [], userOrder: [], defaultManual: false, userManual: false };
     const parsed = JSON.parse(raw) as Partial<PersistedPlaylistOrder>;
     return {
       defaultOrder: Array.isArray(parsed.defaultOrder) ? parsed.defaultOrder : [],
       userOrder: Array.isArray(parsed.userOrder) ? parsed.userOrder : [],
+      defaultManual: Boolean(parsed.defaultManual),
+      userManual: Boolean(parsed.userManual),
     };
   } catch {
-    return { defaultOrder: [], userOrder: [] };
+    return { defaultOrder: [], userOrder: [], defaultManual: false, userManual: false };
   }
 }
 
-function savePlaylistOrderFromTracks(allTracks: AudioTrack[]): void {
+function savePlaylistOrderFromTracks(
+  allTracks: AudioTrack[],
+  manualOverrides?: { defaultManual?: boolean; userManual?: boolean }
+): void {
   try {
+    const prev = loadPlaylistOrder();
     const sortByOrder = (a: AudioTrack, b: AudioTrack) =>
       (a.customOrder ?? a.addedAt) - (b.customOrder ?? b.addedAt);
     const payload: PersistedPlaylistOrder = {
@@ -136,6 +151,8 @@ function savePlaylistOrderFromTracks(allTracks: AudioTrack[]): void {
         .filter((t) => t.sourceTab === 'user')
         .sort(sortByOrder)
         .map((t) => t.id),
+      defaultManual: manualOverrides?.defaultManual ?? prev.defaultManual ?? false,
+      userManual: manualOverrides?.userManual ?? prev.userManual ?? false,
     };
     localStorage.setItem(STORAGE_PLAYLIST_ORDER_KEY, JSON.stringify(payload));
   } catch {
@@ -143,7 +160,26 @@ function savePlaylistOrderFromTracks(allTracks: AudioTrack[]): void {
   }
 }
 
-function applySavedOrderToTracks(list: AudioTrack[], savedIds: string[]): AudioTrack[] {
+function sortTracksByDefaultId3Order(list: AudioTrack[]): AudioTrack[] {
+  const sorted = [...list].sort((a, b) => {
+    const na = parseTrackNumberValue(a.id3?.trackNumber);
+    const nb = parseTrackNumberValue(b.id3?.trackNumber);
+    if (na !== nb) return na - nb;
+    return (a.addedAt ?? 0) - (b.addedAt ?? 0);
+  });
+  const rankMap = new Map<string, number>();
+  sorted.forEach((t, idx) => rankMap.set(t.id, idx));
+  return list.map((t) => ({ ...t, customOrder: rankMap.get(t.id) ?? t.customOrder ?? 0 }));
+}
+
+function applySavedOrderToTracks(
+  list: AudioTrack[],
+  savedIds: string[],
+  useManualSavedOrder: boolean
+): AudioTrack[] {
+  if (!useManualSavedOrder || savedIds.length === 0) {
+    return sortTracksByDefaultId3Order(list);
+  }
   const rank = new Map<string, number>();
   savedIds.forEach((id, idx) => rank.set(id, idx));
   let fallbackIdx = savedIds.length;
@@ -178,12 +214,17 @@ interface DefaultAudioManifestItem {
   url: string;
   fileSize?: number;
   format?: string;
+  trackNumber?: number;
 }
 
 function mapManifestToTracks(items: DefaultAudioManifestItem[]): AudioTrack[] {
-  const savedOrder = loadPlaylistOrder().defaultOrder;
+  const orderState = loadPlaylistOrder();
   const raw = items.map((item, idx) => {
     const fmt = item.format || extractFormatTag(item.fileName);
+    const manifestTrackNum =
+      typeof item.trackNumber === 'number' && Number.isFinite(item.trackNumber) && item.trackNumber > 0
+        ? String(item.trackNumber)
+        : undefined;
     const base: AudioTrack = {
       id: `def-${item.fileName}`,
       title: item.title,
@@ -197,23 +238,33 @@ function mapManifestToTracks(items: DefaultAudioManifestItem[]): AudioTrack[] {
       fileSize: item.fileSize,
       mimeType: fmt,
       format: fmt,
+      id3: manifestTrackNum ? { trackNumber: manifestTrackNum } : undefined,
     };
     const cached = getCachedTrackAnalysis(base);
-    return cached
-      ? {
-          ...base,
-          duration: cached.duration > 0 ? cached.duration : 0,
-          bpm: cached.bpm,
-          musicalKey: cached.musicalKey,
-          gainDb: cached.gainDb,
-          waveform: cached.waveform,
-          id3: cached.id3,
-          fingerprint: cached.fingerprint,
-          analysisStatus: 'done' as const,
-        }
-      : base;
+    if (!cached) {
+      const coverArtUrl = getCachedCoverForTrack(base);
+      return coverArtUrl
+        ? { ...base, id3: { ...(base.id3 || {}), coverArtUrl } }
+        : base;
+    }
+    const mergedId3 = {
+      ...(cached.id3 || {}),
+      trackNumber: cached.id3?.trackNumber || manifestTrackNum,
+      coverArtUrl: cached.id3?.coverArtUrl || getCachedCoverForTrack(base),
+    };
+    return {
+      ...base,
+      duration: cached.duration > 0 ? cached.duration : 0,
+      bpm: cached.bpm,
+      musicalKey: cached.musicalKey,
+      gainDb: cached.gainDb,
+      waveform: cached.waveform,
+      id3: mergedId3,
+      fingerprint: cached.fingerprint,
+      analysisStatus: 'done' as const,
+    };
   });
-  return applySavedOrderToTracks(raw, savedOrder);
+  return applySavedOrderToTracks(raw, orderState.defaultOrder, Boolean(orderState.defaultManual));
 }
 
 const INITIAL_DEFAULT_TRACKS: AudioTrack[] = mapManifestToTracks(DEFAULT_AUDIO_MANIFEST);
@@ -772,15 +823,20 @@ export default function App() {
 
   // Audio Library & Playback State
   const [tracks, setTracks] = useState<AudioTrack[]>(() => {
+    const orderState = loadPlaylistOrder();
     const userUrls = applySavedOrderToTracks(
       loadSavedUserUrlTracks(),
-      loadPlaylistOrder().userOrder
+      orderState.userOrder,
+      Boolean(orderState.userManual)
     );
     return [...INITIAL_DEFAULT_TRACKS, ...userUrls];
   });
-  const [activeTrackId, setActiveTrackId] = useState<string | null>(
-    INITIAL_DEFAULT_TRACKS[0]?.id ?? null
-  );
+  const [activeTrackId, setActiveTrackId] = useState<string | null>(() => {
+    const firstDefault = [...INITIAL_DEFAULT_TRACKS].sort(
+      (a, b) => (a.customOrder ?? 0) - (b.customOrder ?? 0)
+    )[0];
+    return firstDefault?.id ?? null;
+  });
   const tracksRef = useRef<AudioTrack[]>(tracks);
   tracksRef.current = tracks;
   const defaultSignatureRef = useRef<string>(
@@ -858,11 +914,18 @@ export default function App() {
   );
   const [eqBypass, setEqBypass] = useState<boolean>(() => initialSettings.eqBypass ?? false);
 
-  // Mixer & Extras State
-  const [mixer, setMixer] = useState<MixerState>(() => ({
-    ...DEFAULT_MIXER_STATE,
-    ...(initialSettings.mixer ?? {}),
-  }));
+  // Mixer & Extras State (default Master 100%)
+  const [mixer, setMixer] = useState<MixerState>(() => {
+    const saved = initialSettings.mixer ?? {};
+    const isLegacyCleanMaster =
+      saved.masterVolume === 0.9 &&
+      (!initialSettings.activeMixerPresetId || initialSettings.activeMixerPresetId === 'mx-clean');
+    return {
+      ...DEFAULT_MIXER_STATE,
+      ...saved,
+      masterVolume: isLegacyCleanMaster ? 1.0 : (saved.masterVolume ?? DEFAULT_MIXER_STATE.masterVolume),
+    };
+  });
   const [activeMixerPresetId, setActiveMixerPresetId] = useState<string>(
     () => initialSettings.activeMixerPresetId ?? MIXER_PRESETS[0].id
   );
@@ -1042,13 +1105,26 @@ export default function App() {
     };
   }, [activePreset, notify]);
 
-  // On mount: discover default audio & visual folders + hydrate stored user file blobs from IndexedDB
+  // On mount: hydrate IndexedDB cover cache + discover default audio & visual folders + load stored user files
   useEffect(() => {
+    let active = true;
+    void hydrateCoverCacheFromDb().then((count) => {
+      if (!active || count === 0) return;
+      setTracks((prev) =>
+        prev.map((t) => {
+          if (t.id3?.coverArtUrl) return t;
+          const cachedCover = getCachedCoverForTrack(t);
+          return cachedCover
+            ? { ...t, id3: { ...(t.id3 || {}), coverArtUrl: cachedCover } }
+            : t;
+        })
+      );
+    });
     void refreshDefaultAudioFolder(false);
     void refreshVisualPresetsFolder();
     void loadUserFileTracksFromDb().then((storedFiles) => {
-      if (storedFiles.length === 0) return;
-      const savedUserOrder = loadPlaylistOrder().userOrder;
+      if (!active || storedFiles.length === 0) return;
+      const orderState = loadPlaylistOrder();
       setTracks((prev) => {
         const existingIds = new Set(prev.map((t) => t.id));
         const uniqueStored = applySavedOrderToTracks(
@@ -1056,6 +1132,7 @@ export default function App() {
             .filter((t) => !existingIds.has(t.id))
             .map((t) => {
               const cached = getCachedTrackAnalysis(t);
+              const cachedCover = cached?.id3?.coverArtUrl || getCachedCoverForTrack(t);
               return cached
                 ? {
                     ...t,
@@ -1064,17 +1141,27 @@ export default function App() {
                     musicalKey: t.musicalKey || cached.musicalKey,
                     gainDb: t.gainDb ?? cached.gainDb,
                     waveform: t.waveform ?? cached.waveform,
-                    id3: t.id3 ?? cached.id3,
+                    id3: {
+                      ...(cached.id3 || {}),
+                      ...(t.id3 || {}),
+                      coverArtUrl: t.id3?.coverArtUrl || cachedCover,
+                    },
                     fingerprint: t.fingerprint ?? cached.fingerprint,
                     analysisStatus: 'done' as const,
                   }
-                : t;
+                : cachedCover
+                  ? { ...t, id3: { ...(t.id3 || {}), coverArtUrl: cachedCover } }
+                  : t;
             }),
-          savedUserOrder
+          orderState.userOrder,
+          Boolean(orderState.userManual)
         );
         return uniqueStored.length > 0 ? [...prev, ...uniqueStored] : prev;
       });
     });
+    return () => {
+      active = false;
+    };
   }, [refreshDefaultAudioFolder, refreshVisualPresetsFolder]);
 
   // Live watch public/audio and public/visuals via lightweight polling + focus/visibility + tab open
@@ -1151,10 +1238,10 @@ export default function App() {
         if (res && nextTarget.id === activeTrackId && res.duration > 0) {
           setDuration((d) => (d > 0 ? d : res.duration));
         }
-        setTracks((prev) =>
-          prev.map((t) => {
+        setTracks((prev) => {
+          const updated = prev.map((t) => {
             if (t.id !== nextTarget.id) return t;
-            if (!res) return { ...t, analysisStatus: 'error' };
+            if (!res) return { ...t, analysisStatus: 'error' as const };
             return {
               ...t,
               duration: t.duration > 0 ? t.duration : res.duration,
@@ -1162,12 +1249,32 @@ export default function App() {
               musicalKey: t.musicalKey || res.musicalKey,
               gainDb: t.gainDb ?? res.gainDb,
               waveform: t.waveform ?? res.waveform,
-              id3: t.id3 ? { ...res.id3, ...t.id3 } : res.id3,
+              id3: res.id3
+                ? {
+                    ...res.id3,
+                    ...(t.id3 || {}),
+                    trackNumber: res.id3.trackNumber || t.id3?.trackNumber,
+                    coverArtUrl: t.id3?.coverArtUrl || res.id3.coverArtUrl,
+                    coverArtMime: t.id3?.coverArtMime || res.id3.coverArtMime,
+                  }
+                : t.id3,
               fingerprint: t.fingerprint ?? res.fingerprint,
-              analysisStatus: 'done',
+              analysisStatus: 'done' as const,
             };
-          })
-        );
+          });
+          // If Default tab hasn't been manually reordered/shuffled, keep its customOrder aligned to ID3 trackNumber
+          const orderState = loadPlaylistOrder();
+          if (nextTarget.sourceTab === 'default' && !orderState.defaultManual) {
+            const defSorted = sortTracksByDefaultId3Order(
+              updated.filter((t) => t.sourceTab === 'default')
+            );
+            const rankMap = new Map(defSorted.map((t) => [t.id, t.customOrder]));
+            return updated.map((t) =>
+              t.sourceTab === 'default' ? { ...t, customOrder: rankMap.get(t.id) ?? t.customOrder } : t
+            );
+          }
+          return updated;
+        });
       })
       .catch(() => {
         setTracks((prev) =>
@@ -1178,6 +1285,43 @@ export default function App() {
         analyzingTrackIdRef.current = null;
       });
   }, [tracks, activeTrackId]);
+
+  // Ensure embedded APIC artwork is hydrated promptly when Card view is open or on analyzed tracks missing coverArtUrl
+  const attemptedCoverFetchIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const missing = tracks.find(
+      (t) =>
+        t.origin !== 'url' &&
+        !t.id3?.coverArtUrl &&
+        !attemptedCoverFetchIdsRef.current.has(t.id) &&
+        (libraryViewMode === 'card' || t.analysisStatus === 'done')
+    );
+    if (!missing) return;
+    attemptedCoverFetchIdsRef.current.add(missing.id);
+    const ctrl = new AbortController();
+    void fetchTrackId3Tags(missing, ctrl.signal)
+      .then((id3) => {
+        if (!id3?.coverArtUrl) return;
+        setTracks((prev) =>
+          prev.map((t) =>
+            t.id === missing.id
+              ? {
+                  ...t,
+                  id3: {
+                    ...(t.id3 || {}),
+                    ...id3,
+                    coverArtUrl: id3.coverArtUrl,
+                    coverArtMime: id3.coverArtMime,
+                  },
+                }
+              : t
+          )
+        );
+      })
+      .catch(() => {
+        // ignore transient cover fetch errors
+      });
+  }, [tracks, libraryViewMode]);
 
   // Persist user URL tracks in localStorage
   useEffect(() => {
@@ -1935,7 +2079,10 @@ export default function App() {
         const nextTracks = prev.map((t) =>
           t.sourceTab === tab ? { ...t, customOrder: rankMap.get(t.id) ?? t.customOrder } : t
         );
-        savePlaylistOrderFromTracks(nextTracks);
+        savePlaylistOrderFromTracks(
+          nextTracks,
+          tab === 'default' ? { defaultManual: true } : { userManual: true }
+        );
         for (const t of nextTracks) {
           if (t.sourceTab === 'user' && t.origin === 'file') {
             void updateUserFileTrackMetadataInDb(t);
@@ -1968,12 +2115,36 @@ export default function App() {
               ? { ...t, customOrder: rankMap.get(t.id) ?? t.customOrder }
               : t
           );
-          savePlaylistOrderFromTracks(updated);
+          savePlaylistOrderFromTracks(
+            updated,
+            libraryTab === 'default' ? { defaultManual: true } : { userManual: true }
+          );
           return updated;
         });
         setLibrarySortField('custom');
         setLibrarySortDir('asc');
         notify('Pleylist təsadüfi ardıcıllıqla qarışdırıldı.', 'info');
+      } else {
+        // Deactivating shuffle immediately restores the ID3 track-number default order
+        setTracks((curr) => {
+          const tabSorted = sortTracksByDefaultId3Order(
+            curr.filter((t) => t.sourceTab === libraryTab)
+          );
+          const rankMap = new Map(tabSorted.map((item) => [item.id, item.customOrder]));
+          const updated = curr.map((t) =>
+            t.sourceTab === libraryTab
+              ? { ...t, customOrder: rankMap.get(t.id) ?? t.customOrder }
+              : t
+          );
+          savePlaylistOrderFromTracks(
+            updated,
+            libraryTab === 'default' ? { defaultManual: false } : { userManual: false }
+          );
+          return updated;
+        });
+        setLibrarySortField('custom');
+        setLibrarySortDir('asc');
+        notify('Qarışıq rejim söndürüldü, siyahı ID3 default sırasına qaytarıldı.', 'info');
       }
       return nextShuffle;
     });
@@ -2717,7 +2888,25 @@ export default function App() {
                   setLibrarySortDir('asc');
                   setLibraryViewMode('default');
                   setLibraryFilter({ ...DEFAULT_LIBRARY_FILTER });
-                  notify('Kitabxana sıralama, filtr və oxutma ayarları sıfırlandı.', 'info');
+                  setTracks((curr) => {
+                    const defSorted = sortTracksByDefaultId3Order(
+                      curr.filter((t) => t.sourceTab === 'default')
+                    );
+                    const userSorted = sortTracksByDefaultId3Order(
+                      curr.filter((t) => t.sourceTab === 'user')
+                    );
+                    const rankMap = new Map<string, number | undefined>([
+                      ...defSorted.map((item) => [item.id, item.customOrder] as const),
+                      ...userSorted.map((item) => [item.id, item.customOrder] as const),
+                    ]);
+                    const updated = curr.map((t) => ({
+                      ...t,
+                      customOrder: rankMap.get(t.id) ?? t.customOrder,
+                    }));
+                    savePlaylistOrderFromTracks(updated, { defaultManual: false, userManual: false });
+                    return updated;
+                  });
+                  notify('Kitabxana sıralama (ID3 Default), filtr və oxutma ayarları sıfırlandı.', 'info');
                 }}
                 onClose={() => setActiveAudioPanel(null)}
               />

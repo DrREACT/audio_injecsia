@@ -374,20 +374,44 @@ export function parseId3v2(bytes: Uint8Array): TrackId3Tags | null {
       let cursor = 1;
       if (frameId === 'PIC') {
         const imgFormat = decodeBytes(payload.subarray(1, 4), 0).toLowerCase();
-        mime = imgFormat === 'png' ? 'image/png' : 'image/jpeg';
+        mime = imgFormat === 'png' ? 'image/png' : imgFormat === 'gif' ? 'image/gif' : 'image/jpeg';
         cursor = 5; // 3 char format + 1 pic type
       } else {
         const mimeEnd = findNullTerminator(payload, 1, 0);
         const parsedMime = decodeBytes(payload.subarray(1, mimeEnd), 0).toLowerCase();
-        if (parsedMime.includes('/')) mime = parsedMime;
-        else if (parsedMime === 'png') mime = 'image/png';
+        if (parsedMime === 'image/jpg' || parsedMime === 'jpg' || parsedMime === 'jpeg' || parsedMime === 'image/pjpeg') {
+          mime = 'image/jpeg';
+        } else if (parsedMime === 'png' || parsedMime === 'image/x-png') {
+          mime = 'image/png';
+        } else if (parsedMime === 'gif') {
+          mime = 'image/gif';
+        } else if (parsedMime.includes('/')) {
+          mime = parsedMime;
+        }
         cursor = Math.min(payload.length, mimeEnd + 1 + 1); // null + picType
       }
       const descEnd = findNullTerminator(payload, cursor, enc);
       const imgStart = descEnd + (enc === 1 || enc === 2 ? 2 : 1);
       if (imgStart < payload.length) {
         const imgBytes = payload.subarray(imgStart);
-        if (imgBytes.length > 16 && imgBytes.length <= 2 * 1024 * 1024) {
+        if (imgBytes.length > 16 && imgBytes.length <= 4 * 1024 * 1024) {
+          // Magic-byte verification/fallback so WebKit/mobile WebViews never choke on mismatched MIME
+          if (imgBytes[0] === 0x89 && imgBytes[1] === 0x50 && imgBytes[2] === 0x4e && imgBytes[3] === 0x47) {
+            mime = 'image/png';
+          } else if (imgBytes[0] === 0xff && imgBytes[1] === 0xd8 && imgBytes[2] === 0xff) {
+            mime = 'image/jpeg';
+          } else if (imgBytes[0] === 0x47 && imgBytes[1] === 0x49 && imgBytes[2] === 0x46 && imgBytes[3] === 0x38) {
+            mime = 'image/gif';
+          } else if (
+            imgBytes[0] === 0x52 &&
+            imgBytes[1] === 0x49 &&
+            imgBytes[2] === 0x46 &&
+            imgBytes[3] === 0x46 &&
+            imgBytes[8] === 0x57 &&
+            imgBytes[9] === 0x45
+          ) {
+            mime = 'image/webp';
+          }
           tags.coverArtMime = mime;
           tags.coverArtUrl = `data:${mime};base64,${uint8ToBase64(imgBytes)}`;
         }
@@ -544,6 +568,14 @@ export async function writeId3v2ToAudioBlob(blob: Blob, tags: TrackId3Tags): Pro
   const audioSlice = bytes.subarray(audioStart);
   const parts: BlobPart[] = [header, ...frames.map((f) => f as BlobPart), audioSlice as BlobPart];
   return new Blob(parts, { type: blob.type || 'audio/mpeg' });
+}
+
+export function parseTrackNumberValue(raw?: string): number {
+  if (!raw) return Number.POSITIVE_INFINITY;
+  const m = /^\s*(\d+)/.exec(String(raw));
+  if (!m) return Number.POSITIVE_INFINITY;
+  const n = parseInt(m[1], 10);
+  return Number.isFinite(n) && n > 0 ? n : Number.POSITIVE_INFINITY;
 }
 
 export function buildId3SearchText(track: AudioTrack): string {
